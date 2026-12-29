@@ -61,7 +61,8 @@ var Snd={
   ctx:null, on:Store.get('snd',null)||{show:true,fx:true},
   defaults:function(show,fx){ if(!Store.get('snd',null)) this.on={show:show,fx:fx}; },
   set:function(k,v){ this.on[k]=v; Store.set('snd',this.on); this.load(); },
-  unlock:function(){ try{ if(!this.ctx) this.ctx=new (window.AudioContext||window.webkitAudioContext)(); if(this.ctx.state!=='running') this.ctx.resume(); this.load(); }catch(e){} },
+  res:null, at:0, wait:{}, bad:{},
+  unlock:function(){ var s=this; try{ if(!s.ctx) s.ctx=new (window.AudioContext||window.webkitAudioContext)(); if(s.ctx.state!=='running'){ var p=s.ctx.resume(); s.res=p; if(p&&p.then) p.then(function(){ s.res=null; },function(){ s.res=null; }); } s.load(); }catch(e){} },
   tone:function(f,at,d,type,v,f2){
     var c=this.ctx,o=c.createOscillator(),g=c.createGain(),t=c.currentTime+at;
     o.type=type||'square'; o.frequency.setValueAtTime(f,t); if(f2) o.frequency.exponentialRampToValueAtTime(f2,t+d);
@@ -73,28 +74,32 @@ var Snd={
     var s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain(); s.buffer=b; f.type='lowpass'; f.frequency.value=fr||1200; g.gain.value=v||.15; s.connect(f); f.connect(g); g.connect(c.destination); s.start(c.currentTime+at);
   },
   /* أصوات مسجلة في مجلد snd: مستوى كل صوت. وإذا ما تحمّل الملف نرجع للصوت المولّد تحت */
-  files:{count:1,go:1,intro:1,drum:1,roll:1,card:1,strike:1,match:1,join:1,tally:1,crown:1,out:1,answer:1,reveal:1,good:1,bad:1,win:1,final:1,timeup:1,warn:1,tick:1,coin:1,uncoin:1,block:1,tap:1,turn:1,lock:1},
+  files:{count:.5,go:1,intro:1,drum:1,roll:.5,card:1,strike:1,match:1,join:1,tally:1,crown:1,out:1,answer:1,reveal:1,good:.5,bad:.5,win:1,final:1,timeup:.5,warn:1,tick:1,coin:1,uncoin:1,block:1,tap:1,turn:1,lock:1},
   buf:{}, out:null,
   load:function(){
     var s=this; if(!s.ctx) return;
     Object.keys(s.files).forEach(function(n){ if(s.buf[n]!==undefined||!(s.on[(s.map[n]||['show'])[0]]||(/^(lock|block)$/.test(n)&&s.on.show))) return; s.buf[n]=null;
-      fetch('snd/'+n+'.mp3').then(function(r){ if(!r.ok) throw 0; return r.arrayBuffer(); }).then(function(b){ return new Promise(function(ok,no){ s.ctx.decodeAudioData(b,ok,no); }); }).then(function(b){ s.buf[n]=b; }).catch(function(){ setTimeout(function(){ delete s.buf[n]; },15000); }); });
+      fetch('snd/'+n+'.mp3').then(function(r){ if(!r.ok) throw 0; return r.arrayBuffer(); }).then(function(b){ return new Promise(function(ok,no){ s.ctx.decodeAudioData(b,ok,no); }); }).then(function(b){ s.buf[n]=b; var w=s.wait[n]; delete s.wait[n]; if(w&&Date.now()-w.t<700) s.play(w.n,w.x); }).catch(function(){ s.bad[n]=1; setTimeout(function(){ delete s.buf[n]; },15000); }); });
   },
   /* x من 0 إلى 1: كل ما قرب الكشف من نهايته ارتفعت النغمة. و"strike+bad" يعني الأول ثم الثاني مع حركته */
   last:{},
   play:function(n,x){
     var s=this,i=n?n.indexOf('+'):-1; if(i>0){ this.play(n.slice(0,i),x); setTimeout(function(){ s.play(n.slice(i+1),x); },420); return; }
     if(n&&(i=n.indexOf('*'))>0){ var z=+n.slice(i+1),h=n.slice(0,i); for(var q=0;q<z;q++) setTimeout(function(q){ s.play(h,z>1?q/(z-1):0); },q*170+230,q); return; }   /* "sq*4" = أربع مربعات تنزل ورا بعض */
-    var m=this.map[n],c=this.ctx,f=n==='in'?'lock':n==='sq'?'block':n; if(!m||!this.on[m[0]]||!c||c.state!=='running') return;
+    var m=this.map[n],c=this.ctx,f=n==='in'?'lock':n==='sq'?'block':n; if(!m||!this.on[m[0]]||!c) return;
+    this.at=Date.now();
+    if(c.state!=='running'){ var t0=this.at; if(this.res&&this.res.then) this.res.then(function(){ if(c.state==='running'&&Date.now()-t0<700) s.play(n,x); },function(){}); return; }   /* أول ضغطة: الصوت لسه يفتح */
     try{
       if(c.currentTime-(this.last[f]||-9)<.09) return; this.last[f]=c.currentTime;   /* نفس الصوت مرتين بنفس اللحظة */
-      if(!this.buf[f]) return m[1].call(this);
+      if(!this.buf[f]){ if(this.bad[f]) m[1].call(this); else { this.last[f]=-9; this.wait[f]={t:this.at,n:n,x:x}; } return; }   /* الملف لسه يتحمّل: ننتظره، وما نشغّل الصوت المولّد إلا إذا فشل */
       if(!this.out){ this.out=c.createDynamicsCompressor(); this.out.connect(c.destination); }
       var b=c.createBufferSource(),g=c.createGain(); b.buffer=this.buf[f]; g.gain.value=this.files[f];
       if(x&&/^(card|coin|block|sq|count|out)$/.test(n)) b.playbackRate.value=[1,1.122,1.335,1.498][Math.min(3,Math.round(x*3))];   /* نغمات من نفس السلّم */
       b.connect(g); g.connect(this.out);
-      if(this.long){ try{ this.long.gain.setTargetAtTime(0,c.currentTime,.12); }catch(e){} this.long=null; }
-      if(/^(roll|intro|win|final|good|bad|tally)$/.test(n)) this.long=g;   /* الصوت الطويل يخفت إذا جاء بعده صوت */
+      /* الطويل يخفت إذا بدأ صوت كبير بعده. الضغطات والقروش والأصوات القصيرة ما تقطعه، والطبول يقطعها أي كشف */
+      var big=/^(roll|drum|intro|win|final|good|bad|tally|answer|reveal|count|go|timeup)$/.test(n);
+      if(this.long&&(big||(this.longN==='roll'&&/^(out|card|strike|match|crown)$/.test(n)))){ try{ this.long.gain.setTargetAtTime(0,c.currentTime,.12); }catch(e){} this.long=null; }
+      if(/^(roll|intro|win|final|good|bad|tally)$/.test(n)){ this.long=g; this.longN=n; }
       b.start();
     }catch(e){}
   },
@@ -159,6 +164,9 @@ if(document.fonts&&document.fonts.ready) document.fonts.ready.then(function(){ F
 /* ===== منع قفل الشاشة ===== */
 var Wake={ l:null, want:false, req:function(){ var s=this; s.want=true; if(s.l||!navigator.wakeLock) return; navigator.wakeLock.request('screen').then(function(l){ s.l=l; l.addEventListener('release',function(){ s.l=null; }); }).catch(function(){}); } };
 document.addEventListener('pointerdown',function(){ Snd.unlock(); if(Wake.want) Wake.req(); },true);
+/* الآيباد والآيفون ما يفتحون الصوت إلا مع رفع الإصبع أو الضغطة الكاملة */
+['touchend','click'].forEach(function(k){ document.addEventListener(k,function(){ if(!Snd.ctx||Snd.ctx.state!=='running') Snd.unlock(); },true); });
+document.addEventListener('visibilitychange',function(){ if(!document.hidden&&Snd.ctx&&Snd.ctx.state!=='running') Snd.unlock(); });
 document.addEventListener('visibilitychange',function(){ if(!document.hidden&&Wake.want) Wake.req(); });
 function qrSVG(text){
   var q=qrcode(0,'M'); q.addData(text); q.make(); var n=q.getModuleCount(),p='';

@@ -1,6 +1,6 @@
 /* ===== جهاز المقدم: التجهيزات، اللاعبون، وإدارة اللعبة ===== */
 function HostApp(root){
-  var U={scr:'home',modal:null,open:{},sel:[],pass:null}, packs=Store.get('packs',null), G=null,E=null,net=null,online=false,wasOn=false,cache={},pres={},lastM={},pushT=null,saveT=null,D=null,pack=null,wasPhase='';
+  var U={scr:'home',modal:null,open:{},sel:[],pass:null}, packs=Store.get('packs',null), G=null,E=null,net=null,online=false,wasOn=false,offAt=0,offShown=false,netStop=false,cache={},pres={},lastM={},pushT=null,saveT=null,D=null,pack=null,wasPhase='';
   if(!packs){ packs=[samplePack()]; Store.set('packs',packs); }
   if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(function(){});
   Snd.defaults(true,true); Clock.now=function(){ return net?net.now():Date.now(); };
@@ -51,7 +51,9 @@ function HostApp(root){
   function attach(){
     var R='rooms/'+G.code+'/'; cache={};
     net.child(R+'in',onIn); net.child(R+'pres',onPres);
-    net.connected(function(c){ online=c; if(c){ wasOn=true; net.bye(R+'host',false); net.set(R+'host',true).catch(function(){}); push(); } else if(wasOn&&G&&!G.paused&&(G.T||G.A)) E.pause(true); draw(); });
+    net.connected(function(c){ online=c; if(c){ wasOn=true; offAt=0; net.bye(R+'host',false); net.set(R+'host',true).catch(function(){}); if(netStop){ netStop=false; if(G&&G.paused) E.pause(false); } push(); } else if(wasOn&&!offAt) offAt=Date.now(); draw(); });
+    /* الخادم أحيانًا ينتبه للاتصال القديم متأخر ويكتب إننا انقطعنا وإحنا موجودين */
+    net.on(R+'host',function(s){ if(s===false&&online) net.set(R+'host',true).catch(function(){}); });
     flush();
   }
   function openRoom(g,resume){
@@ -67,7 +69,9 @@ function HostApp(root){
   }
   function closeGame(){ if(net&&G&&!G.single){ var c=G.code; Promise.resolve(net.set('rooms/'+c,null)).catch(function(){}).then(function(){ setTimeout(function(){ location.reload(); },150); }); } Store.del('game3'); var had=!!net; G=E=null; U={scr:'home',modal:null,open:{},sel:[],pass:null}; if(!had) draw(); }
   document.addEventListener('visibilitychange',function(){ if(document.hidden&&E&&(G.T||G.A)) { E.pause(true); Store.set('game3',G); } });
-  setInterval(function(){ if(E) E.tick(); },100);
+  /* انقطاع قصير ما يوقف شي. إذا طوّل: وقت الإجابة يوقف لحاله ويكمل لحاله، والكشف ما يتأثر */
+  function offLong(){ return !!offAt&&Date.now()-offAt>2500; }
+  setInterval(function(){ if(!E) return; if(offLong()&&!G.single){ if(!offShown){ offShown=true; draw(); } if(G.T&&!G.paused){ netStop=true; E.pause(true); } } else offShown=false; E.tick(); },100);
 
   /* ---------- وضع الجهاز الواحد: الايباد يدور ---------- */
   function passFlow(){
@@ -174,7 +178,7 @@ function HostApp(root){
   function game(){
     var v=E.pub(),mid=['count','play','judge','decide','locked','reveal'].indexOf(G.phase)>=0;
     if(U.pass&&G.phase!=='lobby') return passH(v);
-    return (!G.single&&!online?'<div class="net bad">انقطع اتصالك. اللعبة موقفة لين يرجع.</div>':'')+topBar(v)+hostPlay(v)+'<div class="foot">'+progress(v)+'<div class="ctl"><div class="cm">'+mainBtn()+'</div>'+(mid?'<button class="btn ghost" data-a="pause">'+(G.paused?'تشغيل':'إيقاف')+'</button>'+(G.T?'<button class="btn ghost" data-a="plus">+15 ث</button>':'')+(G.phase!=='count'?'<button class="btn ghost" data-a="m-back">رجّع السؤال</button>':''):'')+(G.phase!=='lobby'&&G.phase!=='final'&&G.phase!=='gameEnd'?'<button class="btn ghost" data-a="skip">تخطي</button>':'')+(G.phase!=='lobby'&&G.phase!=='final'?'<button class="btn ghost" data-a="m-players">اللاعبون</button>':'')+'<button class="btn ghost" data-a="m-tools">أدوات</button></div></div>';
+    return (!G.single&&!online&&(!wasOn||offLong())?'<div class="net bad">'+(netStop?'انقطع اتصالك. الوقت موقف وبيكمل لحاله إذا رجع.':'انقطع اتصالك، نحاول نرجعه…')+'</div>':'')+topBar(v)+hostPlay(v)+'<div class="foot">'+progress(v)+'<div class="ctl"><div class="cm">'+mainBtn()+'</div>'+(mid?'<button class="btn ghost" data-a="pause">'+(G.paused?'تشغيل':'إيقاف')+'</button>'+(G.T?'<button class="btn ghost" data-a="plus">+15 ث</button>':'')+(G.phase!=='count'?'<button class="btn ghost" data-a="m-back">رجّع السؤال</button>':''):'')+(G.phase!=='lobby'&&G.phase!=='final'&&G.phase!=='gameEnd'?'<button class="btn ghost" data-a="skip">تخطي</button>':'')+(G.phase!=='lobby'&&G.phase!=='final'?'<button class="btn ghost" data-a="m-players">اللاعبون</button>':'')+'<button class="btn ghost" data-a="m-tools">أدوات</button></div></div>';
   }
   function passH(v){
     var p=U.pass;
@@ -260,7 +264,7 @@ function HostApp(root){
     'drop-game':function(){ ask('حذف اللعبة اللي ما خلصت؟','أسئلتها تبقى محفوظة في إعداد الألعاب.','احذف',function(){ Store.del('game3'); draw(); }); },
     start:function(){ setPack(G.packId); if(E.ready()) E.start(); }, next:function(){ E.next(); }, stop:function(){ E.stopTime(); }, reveal:function(){ E.reveal(); }, ext:function(){ E.extend(20); if(G.single) U.passOff=null; }, acc:function(){ E.accept(); },
     behalfstar:function(){ E.extend(60); U.modal={t:'behalf',pid:G.S.star}; }, behalf:function(v){ D=null; U.modal={t:'behalf',pid:v}; },
-    pause:function(){ E.pause(!G.paused); }, plus:function(){ E.addTime(15); }, skip:function(){ var intro=G.phase==='intro'; if(G.phase==='reveal') return E.skip(); ask(intro?'تخطي هذي اللعبة كاملة؟':'تخطي السؤال؟',intro?'بننتقل للعبة اللي بعدها بدون نجمة.':'ما أحد بياخذ عليه نقاط.','تخطي',function(){ E.skip(); draw(); }); },
+    pause:function(){ netStop=false; E.pause(!G.paused); }, plus:function(){ E.addTime(15); }, skip:function(){ var intro=G.phase==='intro'; if(G.phase==='reveal') return E.skip(); ask(intro?'تخطي هذي اللعبة كاملة؟':'تخطي السؤال؟',intro?'بننتقل للعبة اللي بعدها بدون نجمة.':'ما أحد بياخذ عليه نقاط.','تخطي',function(){ E.skip(); draw(); }); },
     'm-players':function(){ U.modal={t:'players'}; }, 'm-tools':function(){ U.modal={t:'tools'}; }, screens:function(){ U.modal={t:'screens'}; },
     'm-back':function(){ U.modal={t:'back'}; }, 'm-snd':function(){ U.modal={t:'sounds'}; }, fast:function(){ E.fast(); },
     back1:function(v){ U.modal=null; U.passOff=null; D=null; E.reopen([v]); }, backt:function(v){ U.modal=null; U.passOff=null; D=null; E.reopenTeam(+v); },
@@ -279,7 +283,7 @@ function HostApp(root){
     var b=e.target.closest('[data-a]'); if(!b||b.disabled) return; var a=b.dataset.a,v=b.dataset.v;
     if(a==='bg'){ if(e.target===b){ U.modal=null; draw(); } return; }
     if(D&&E&&curPid()&&/^p-(lock|set|add|inc|dec|mark)$/.test(a)){ var pid=curPid(); if(playAct(a,v,pub(),E.me(pid),D,E.team(E.P(pid).t))) sendP(pid); draw(); return; }
-    if(A[a]){ A[a](v); if(!/^(noop|sel|p-)/.test(a)) Snd.play('tap'); draw(); }
+    if(A[a]){ var t0=Date.now(); Snd.at=0; A[a](v); if(!/^(noop|sel|p-)/.test(a)&&Snd.at<t0) Snd.play('tap'); draw(); }   /* إذا الزر شغّل صوته الخاص ما نزيد فوقه صوت الضغطة */
   });
   /* رقم مكتوب: ينحفظ إذا كان صحيح، وعند الخروج من الخانة ينضبط بين أقل وأكثر قيمة */
   function typed(t,end){ var a=t.dataset.n.split('|'),n=toNum(t.value.replace(/[%٪]/g,'')); if(n===null) return; n=Math.round(n); if(end) n=Math.min(+a[2],Math.max(+a[1],n)); if(n>=+a[1]&&n<=+a[2]){ setPath(pack,a[0],n); saveSoon(); } }

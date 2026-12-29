@@ -11,9 +11,13 @@ function ClientApp(root,code,isScreen){
     else if(gone) h=wrap(''+LOGO+'<p class="lead">ما لقينا هذي الغرفة. تأكد من الرمز أو صوّر الباركود من جديد.</p><a class="btn main" href="'+esc(appUrl({join:1}))+'">اكتب رمز ثاني</a>');
     else if(!me||(!me.pid&&me.scr==null)) h=isScreen?pickScreen():pickName();
     else h=main();
-    var bar=started&&!err&&!gone?(!on?'<div class="net bad">انقطع اتصالك، نحاول نرجعك…</div>':!host?'<div class="net">المقدم انقطع، انتظروا لحظة…</div>':''):'';
+    var bar=started&&!err&&!gone?(!on&&late('on')?'<div class="net bad">انقطع اتصالك، نحاول نرجعك…</div>':!host&&late('host')?'<div class="net">المقدم انقطع، انتظروا لحظة…</div>':''):'';
     patch(root,'<div class="app '+(isScreen?'screen':'phone')+(me&&me.scr==='all'?' big':'')+'">'+bar+h+(menu?menuH():'')+'</div>'); after(root);
   }
+  /* انقطاع أقل من ثانيتين ونص ما نعرضه: يرجع لحاله */
+  var since={};
+  function late(k){ return !!since[k]&&Date.now()-since[k]>2400; }
+  function mark(k,ok){ if(ok) since[k]=0; else if(!since[k]){ since[k]=Date.now(); setTimeout(draw,2500); } }
   function wrap(x){ return '<main class="center gate">'+x+'</main>'; }
   function pickName(){
     var off=v.pl.filter(function(p){return !p.on&&!p.out;});
@@ -61,9 +65,10 @@ function ClientApp(root,code,isScreen){
     started=true;
     var ld=setTimeout(function(){ if(!v&&!on){ err='ما قدرنا نشبك. تأكد من الإنترنت.'; draw(); } },20000);
     net.on(R+'pub',function(s){ if(!s){ gone=!!on||IS_LOCAL; if(v) { v=null; gone=true; } return draw(); } gone=false; err=''; clearTimeout(ld); var n=JSON.parse(s); sounds(v,n); v=n; draw(); });
-    net.on(R+'host',function(s){ host=s!==false; draw(); });
+    net.on(R+'host',function(s){ host=s!==false; mark('host',host); draw(); });
     net.on(R+'to/'+net.uid,function(s){ var n=s?JSON.parse(s):null; if(n&&n.role&&n.role!=='mark'&&(!me||me.k!==n.k||me.role!==n.role)&&v&&v.phase!=='count'){ Snd.play('turn'); if(navigator.vibrate&&navigator.userActivation&&navigator.userActivation.hasBeenActive) navigator.vibrate(120); } me=n; clearTimeout(wait); wait=0; draw(); });
     net.on(R+'seat/'+net.uid+'/t',function(t){ if(offTeam){ offTeam(); offTeam=null; } team={}; if(t) offTeam=net.on(R+'team/'+t,function(s){ var n=s?JSON.parse(s):{}; if(isScreen&&n.d&&team.d&&n.k===team.k){ var x=sum(n.d)-sum(team.d); if(x) Snd.play(x<0?'uncoin':v&&v.s&&v.s.type==='azh'?'block':'coin',v&&v.s&&v.s.tot?sum(n.d)/v.s.tot:0); } team=n; draw(); },function(){}); else draw(); });
-    net.connected(function(c){ on=c; if(c){ net.bye(R+'pres/'+net.uid,false); Promise.resolve(net.set(R+'pres/'+net.uid,true)).catch(function(){}); if(join&&!inMsg.j){ inMsg.j=join; sendIn(); } } draw(); });
+    setInterval(function(){ if(on) Promise.resolve(net.set(R+'pres/'+net.uid,true)).catch(function(){}); },20000);   /* نفس سبب إعادة host عند المقدم */
+    net.connected(function(c){ on=c; mark('on',c); if(c){ net.bye(R+'pres/'+net.uid,false); Promise.resolve(net.set(R+'pres/'+net.uid,true)).catch(function(){}); if(join&&!inMsg.j){ inMsg.j=join; sendIn(); } } draw(); });
   }).catch(function(e){ console.error(e); err='ما قدرنا نشبك. تأكد من الإنترنت.'; draw(); });
 }
