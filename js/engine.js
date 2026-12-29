@@ -18,6 +18,7 @@ function qProblem(type,q){
   return '';
 }
 /* الأسئلة اللي بتنلعب فعلًا من ملف التجهيز */
+var SQ=170;   /* بين كل مربع ومربع في كشف ازهلني، ونفسه في CSS (--sq) */
 function playable(pack,skipPlayed){
   return pack.rounds.map(function(r){
     var qs=r.qs.filter(function(q){ return !qProblem(r.type,q)&&!(skipPlayed&&q.pl); }).map(function(q){
@@ -26,7 +27,7 @@ function playable(pack,skipPlayed){
     return {id:r.id,type:r.type,opts:clone(r.opts),qs:qs};
   }).filter(function(r){ return r.qs.length; });
 }
-function makeGame(o){ return {code:o.code||'',packId:o.packId,packName:o.packName,single:!!o.single,rounds:o.rounds,players:o.players,teams:o.teams,phase:'lobby',ri:-1,qi:-1,stars:[0,0],score:[0,0],S:null,T:null,A:null,paused:false,log:[],used:{},seen:{},screens:{},at:Date.now()}; }
+function makeGame(o){ return {code:o.code||'',packId:o.packId,packName:o.packName,single:!!o.single,rounds:o.rounds,players:o.players,teams:o.teams,phase:'lobby',v:3,ri:-1,qi:-1,stars:[0,0],score:[0,0],S:null,T:null,A:null,paused:false,log:[],used:{},seen:{},screens:{},at:Date.now()}; }
 
 function Engine(G,hooks){
   var E={G:G}, now=hooks.now, sfx=hooks.sfx||function(){};
@@ -61,14 +62,14 @@ function Engine(G,hooks){
   function lead(t){ var m=members(t); return m.indexOf(G.teams[t].ld)>=0?G.teams[t].ld:m[0]; }
   E.lead=lead;
   function emptyDist(){ return Q().opts.map(function(){return 0;}); }
-  function nextQ(){
+  function nextQ(old){
     G.qi++; var r=round(),S={k:r.id+'.'+G.qi+'.'+uid().slice(0,4),type:r.type,r:[members(0),members(1)],teams:[0,1],rv:0};
     G.S=S; G.T=null;
     if(S.type==='tele'||S.type==='who'){ S.a={}; S.r[0].concat(S.r[1]).forEach(function(p){ S.a[p]={v:'',lock:false,re:0}; }); }
     if(S.type==='money'){ S.tot=COINS; S.d=[0,1].map(function(t){ return {by:lead(t),d:emptyDist(),lock:false,m:{}}; }); }
-    if(S.type==='num'){ var n=Math.max(1,Math.min(r.opts.n||2,S.r[0].length,S.r[1].length)); S.n=n; S.turn=0; S.ord=[pickFair(0,n),pickFair(1,n)]; S.v=[[],[]]; newTurn(); }
+    if(S.type==='num'){ var n=Math.max(1,Math.min(r.opts.n||2,S.r[0].length,S.r[1].length)); S.n=n; S.turn=0; S.ord=[pickFair(0,n),pickFair(1,n)]; if(old&&old.n===n&&old.ord.every(function(o,t){return o.every(function(p){return S.r[t].indexOf(p)>=0;});})) S.ord=old.ord; S.v=[[],[]]; S.fx={}; S.over=false; newTurn(); }
     if(S.type==='azh'){
-      var t=G.qi%2; S.teams=[t]; S.tot=4; S.star=pickFair(t,1)[0]; S.pick={v:-1,lock:false}; S.sub='pick';
+      var t=G.qi%2; S.teams=[t]; S.tot=4; S.star=old&&S.r[t].indexOf(old.star)>=0?old.star:pickFair(t,1)[0]; S.pick={v:-1,lock:false}; S.sub='pick';
       var by=lead(t); if(by===S.star) by=shuffle(members(t).filter(function(x){return x!==S.star;}))[0];
       S.d=[null,null]; S.d[t]={by:by,d:emptyDist(),lock:false,m:{}};
     }
@@ -84,20 +85,26 @@ function Engine(G,hooks){
     var S=G.S; if(!S) return [];
     if((S.type==='tele'||S.type==='who')&&(G.phase==='play'||G.phase==='judge')) return Object.keys(S.a).filter(function(p){ return !S.a[p].lock&&!S.a[p].void&&(G.phase==='play'||S.a[p].re); });
     if(G.phase!=='play') return [];
-    if(S.type==='num') return [0,1].filter(function(t){return !S.cur[t].lock;}).map(function(t){return S.ord[t][S.turn];});
+    if(S.type==='num') return (S.over?[]:[0,1].filter(function(t){return !S.cur[t].lock;}).map(function(t){return S.ord[t][S.turn];})).concat(Object.keys(S.fx).filter(function(p){return !S.fx[p].lock;}));
     if(S.type==='azh'&&S.sub==='pick') return S.pick.lock?[]:[S.star];
     return S.teams.filter(function(t){return !S.d[t].lock;}).map(function(t){return S.d[t].by;});
   };
   E.role=function(pid){
     var S=G.S,p=P(pid); if(!S||!p) return null; var t=p.t, inR=S.r[t].indexOf(pid)>=0;
     if(S.type==='tele'||S.type==='who') return S.a[pid]?S.type:null;
-    if(S.type==='num') return S.ord[t][S.turn]===pid?'num':null;
+    if(S.type==='num') return S.fx[pid]||(!S.over&&S.ord[t][S.turn]===pid)?'num':null;
     if(S.teams.indexOf(t)<0||!inR) return null;
     if(S.type==='azh'){ if(pid===S.star) return S.sub==='pick'?'pick':null; if(S.sub==='pick') return null; }
     return S.d[t].by===pid?'dist':'mark';
   };
   /* مفتاح الخطوة: أي جواب بمفتاح قديم ينرفض */
-  E.key=function(pid){ var S=G.S; if(!S) return ''; if(S.type==='tele') return S.k+'#'+(S.a[pid]?S.a[pid].re:0); if(S.type==='num') return S.k+'#'+S.turn; if(S.type==='azh') return S.k+'#'+S.sub; return S.k; };
+  E.key=function(pid){
+    var S=G.S; if(!S) return ''; var p=P(pid),t=p&&p.t;
+    if(S.a) return S.k+'#'+(S.a[pid]?S.a[pid].re:0);
+    if(S.type==='num') return S.fx[pid]?S.k+'#f'+S.fx[pid].re:S.k+'#'+S.turn+(S.cur[t].re?'r'+S.cur[t].re:'');
+    if(S.type==='azh'&&S.sub==='pick') return S.k+'#pick'+(S.pick.re||0);
+    return S.k+'#d'+((S.d[t]&&S.d[t].re)||0);
+  };
   /* --- استقبال أجوبة اللاعبين --- */
   E.input=function(pid,m){
     var S=G.S,role=E.role(pid); if(!S||!m||!role||m.k!==E.key(pid)) return;
@@ -106,7 +113,7 @@ function Engine(G,hooks){
     if(G.phase!=='play'&&!(role==='tele'&&G.phase==='judge'&&S.a[pid].re)) return;
     if(role==='tele'){ var a=S.a[pid]; if(a.lock||a.void) return; a.v=String(m.v||'').slice(0,40); if(m.lock&&a.v.trim()) a.lock=true; }
     if(role==='who'){ var b=S.a[pid]; if(b.lock) return; if(S.r[t].indexOf(m.v)>=0){ b.v=m.v; if(m.lock) b.lock=true; } }
-    if(role==='num'){ var c=S.cur[t]; if(c.lock) return; c.n=latinDigits(m.v).slice(0,14); if(m.lock&&toNum(c.n)!==null) c.lock=true; }
+    if(role==='num'){ var c=S.fx[pid]||S.cur[t]; if(c.lock) return; c.n=latinDigits(m.v).slice(0,14); if(m.lock&&toNum(c.n)!==null) c.lock=true; }
     if(role==='pick'){ if(S.pick.lock) return; if(m.v>=0&&m.v<Q().opts.length){ S.pick.v=m.v; if(m.lock) S.pick.lock=true; } }
     if(role==='dist'){
       var D=S.d[t]; if(D.lock||!Array.isArray(m.v)||m.v.length!==D.d.length) return;
@@ -122,17 +129,52 @@ function Engine(G,hooks){
     var S=G.S; if(G.phase==='judge') return; G.T=null;
     if(S.type==='tele') G.phase='judge';
     else if(S.type==='num'){
+      endFix(); if(S.over){ G.phase='locked'; return; }
       [0,1].forEach(function(t){ var c=S.cur[t],n=toNum(c.n); S.v[t].push({p:S.ord[t][S.turn],n:n===null?c.prev:n}); });
-      if(S.turn+1<S.n){ S.turn++; newTurn(); timer(round().opts.time); sfx('turn'); } else G.phase='locked';
+      if(S.turn+1<S.n){ S.turn++; newTurn(); timer(round().opts.time); sfx('turn'); } else { S.over=true; G.phase='locked'; }
     }
-    else if(S.type==='azh'&&S.sub==='pick'){ S.sub='dist'; timer(round().opts.time2||40); sfx('turn'); }
+    else if(S.type==='azh'&&S.sub==='pick'){ S.sub='dist'; if(!E.acting().length){ G.phase='locked'; return; } timer(round().opts.time2||40); sfx('turn'); }
     else G.phase='locked';
   }
+  function endFix(){ var S=G.S; Object.keys(S.fx).forEach(function(p){ var f=S.fx[p],n=toNum(f.n); if(f.lock&&n!==null){ S.v[f.t][f.i].n=n; if(!S.over&&S.turn-1===f.i) S.cur[f.t].prev=n; } }); S.fx={}; }
+  /* المقدم يرجّع السؤال للاعب. الباقين يبقون على أجوبتهم */
+  function open1(pid){
+    var S=G.S,t=P(pid).t;
+    if(S.a){ var a=S.a[pid]; if(!a) return false; a.re++; a.lock=false; a.void=false; delete a.g; if(S.type==='tele') a.v=''; return true; }
+    if(S.type==='num'){ if(!S.over&&S.ord[t][S.turn]===pid){ S.cur[t].lock=false; S.cur[t].re=(S.cur[t].re||0)+1; return true; } var i=S.ord[t].indexOf(pid); if(i<0||!S.v[t][i]) return false; S.re=(S.re||0)+1; S.fx[pid]={t:t,i:i,re:S.re,n:S.v[t][i].n==null?'':String(S.v[t][i].n),prev:i?S.v[t][i-1].n:null,lock:false}; return true; }
+    if(S.type==='azh'&&pid===S.star){ S.pick.lock=false; S.pick.re=(S.pick.re||0)+1; S.sub='pick'; return true; }
+    if(S.d&&S.d[t]&&S.d[t].by===pid){ S.d[t].lock=false; S.d[t].re=(S.d[t].re||0)+1; if(S.type==='azh') S.sub='dist'; return true; }
+    return false;
+  }
+  E.canBack=function(){ return !!G.S&&['play','judge','locked','decide'].indexOf(G.phase)>=0; };
+  E.reopen=function(pids){
+    var S=G.S; if(!E.canBack()) return; var ok=pids.filter(open1).length; if(!ok) return;
+    if(S.type==='tele'&&G.phase==='judge') return changed();
+    if(G.phase!=='play'){ G.phase='play'; timer(30); } else if(G.T&&E.left()<20000){ if(G.paused) G.T.left=20000; else G.T.end=now()+20000; }
+    sfx('turn'); changed();
+  };
+  /* اللي ينفع نرجّع لهم السؤال. وقت اللعب: اللي جاوبوا. بعده: الكل، حتى اللي ما لحق */
+  E.backable=function(t){
+    var S=G.S,live=G.phase==='play',o=[]; if(!S||!E.canBack()||S.teams.indexOf(t)<0) return o;
+    if(S.a) return S.r[t].filter(function(p){ return S.a[p]&&(!live||S.a[p].lock||S.a[p].void); });
+    if(S.type==='num'){ S.v[t].forEach(function(y){ if(!S.fx[y.p]&&S.r[t].indexOf(y.p)>=0) o.push(y.p); }); if(!S.over&&S.cur[t].lock&&S.r[t].indexOf(S.ord[t][S.turn])>=0) o.push(S.ord[t][S.turn]); return o; }
+    if(S.type==='azh'&&S.pick.lock&&S.r[t].indexOf(S.star)>=0) o.push(S.star);
+    if(S.d[t].lock) o.push(S.d[t].by);
+    return o;
+  };
+  E.reopenTeam=function(t){ var S=G.S,l=E.backable(t); if(S.type==='azh'&&S.d[t].lock) l=[S.d[t].by]; E.reopen(l); };
+  function undo(){ var S=G.S; if(S.done) [0,1].forEach(function(t){ if(S.res[t]) G.score[t]=Math.max(0,G.score[t]-S.res[t].pts); }); S.done=false; G.T=G.A=null; }
+  /* من الكشف نرجع لمراجعة الأجوبة، والنقاط اللي انحسبت تنشال */
+  E.review=function(){ var S=G.S; if(G.phase!=='reveal') return; undo(); S.rv=0; S.st=S.res=null; G.phase=S.type==='tele'?'judge':'locked'; changed(); };
+  /* نفس السؤال من البداية، بنفس اللاعبين */
+  E.redo=function(){ var S=G.S; if(!S||['intro','gameEnd','final','lobby'].indexOf(G.phase)>=0) return; undo(); G.qi--; nextQ(S); changed(); };
   function onTime(){
     var S=G.S; if(G.phase!=='play') return; G.T=null; sfx('timeup');
-    if(S.type==='azh'&&S.sub==='pick'){ if(S.pick.v>=0){ S.pick.lock=true; return advance(); } G.phase='decide'; return; }
+    if(S.type==='azh'&&S.sub==='pick'){ if(S.pick.v>=0){ S.pick.lock=true; advance(); return; } G.phase='decide'; return; }
     if(S.d){ var w=false; S.teams.forEach(function(t){ var D=S.d[t]; if(!D.lock&&sum(D.d)===S.tot) D.lock=true; if(!D.lock) w=true; }); if(w){ G.phase='decide'; return; } }
     if(S.type==='tele') Object.keys(S.a).forEach(function(p){ if(S.a[p].v.trim()) S.a[p].lock=true; });
+    if(S.type==='who') Object.keys(S.a).forEach(function(p){ if(S.a[p].v) S.a[p].lock=true; });
+    if(S.type==='num') Object.keys(S.fx).forEach(function(p){ if(toNum(S.fx[p].n)!==null) S.fx[p].lock=true; });
     advance();
   }
   E.stopTime=function(){ if(G.phase==='play'){ onTime(); changed(); } };
@@ -149,34 +191,41 @@ function Engine(G,hooks){
     var S=G.S,ids=S.r[t],n=ids.length,by={},same=S.type==='who'||Q().mode!=='diff'; ids.forEach(function(p){ var g=grp(p); if(g) (by[g]=by[g]||[]).push(p); });
     var hit=[]; Object.keys(by).forEach(function(g){ if(same){ if(by[g].length>hit.length) hit=by[g]; } else if(by[g].length===1) hit=hit.concat(by[g]); });
     if(same&&hit.length<2&&n>1) hit=[];
-    var pct=n?Math.round(hit.length/n*100):0, need=round().opts.pct, ok=n>0&&hit.length/n*100>=need-1e-9&&hit.length>0;
+    var pct=n?Math.round(hit.length/n*100):0, need=round().opts.pct, ok=n>0&&pct>=need&&hit.length>0;   /* نحكم بنفس النسبة اللي تطلع على الشاشة */
     return {hit:hit,by:by,pct:pct,ok:ok,pts:ok?(hit.length===n?2:1):0};
   };
   /* --- الكشف --- */
   E.reveal=function(){
     var S=G.S; if(G.phase!=='judge'&&G.phase!=='locked') return;
-    S.res=[null,null];
-    if(S.type==='tele'||S.type==='who'){ S.res=[E.calc(0),E.calc(1)]; S.max=2; S.gap=2600; }
-    if(S.type==='money'){
-      var q=Q(),w=q.opts.map(function(_,i){return i;}).filter(function(i){return i!==q.ans;});
-      w=shuffle(w).sort(function(a,b){ return (S.d[0].d[a]+S.d[1].d[a])-(S.d[0].d[b]+S.d[1].d[b]); });
-      S.out=w; S.max=w.length+1; S.gap=1500; S.res=[0,1].map(function(t){ return {pts:S.d[t].d[q.ans]}; });
+    S.res=[null,null]; var st=S.st=[],add=function(k,g,o){ o=o||{}; o.k=k; o.g=g; st.push(o); };
+    function outs(w){ S.out=w; w.forEach(function(i,n){ if(n===w.length-1&&n) add('roll',2000); add('out',n>=w.length-2?1500:1000,{i:i}); }); }
+    function low(w,f){ return shuffle(w).sort(function(a,b){return f(a)-f(b);}); }
+    if(S.a){   /* أجوبة الفريق واحد واحد، والمختلف يطلع آخر شي، وبعدها نتيجته */
+      S.res=[E.calc(0),E.calc(1)];
+      [0,1].forEach(function(t){ var h=S.res[t].hit,l=S.r[t],g=Math.max(550,Math.min(1200,7000/Math.max(1,l.length))); l=shuffle(l.filter(function(p){return h.indexOf(p)>=0;})).concat(shuffle(l.filter(function(p){return h.indexOf(p)<0;}))); l.forEach(function(p,i){ add('a',i===l.length-1?1500:g,{t:t,p:p}); }); add('r',1900,{t:t}); });
     }
+    if(S.type==='money'){ var q=Q(); outs(low(q.opts.map(function(_,i){return i;}).filter(function(i){return i!==q.ans;}),function(i){return S.d[0].d[i]+S.d[1].d[i];})); S.res=[0,1].map(function(t){ return {pts:S.d[t].d[q.ans]}; }); add('end',0); }
     if(S.type==='num'){
       var ans=Q().ans,f=[0,1].map(function(t){ var l=S.v[t][S.v[t].length-1]; return l&&l.n!=null?Math.abs(l.n-ans):null; });
-      S.res=[0,1].map(function(t){ var me=f[t],ot=f[1-t]; return {off:me,pts:me!==null&&(ot===null||me<=ot+1e-9)?1:0}; }); S.max=3; S.gap=2600;
+      S.res=[0,1].map(function(t){ var me=f[t],ot=f[1-t]; return {off:me,pts:me!==null&&(ot===null||me<=ot+1e-9)?1:0}; });
+      for(var n=0;n<S.n;n++) [0,1].forEach(function(t){ add('a',1500,{t:t,i:n}); }); add('ans',3100); add('end',0);   /* العداد يطلع 1.6 ثانية ثم يوقف على الجواب */
     }
-    if(S.type==='azh'){ var tt=S.teams[0]; S.res[tt]={pts:S.pick.v>=0?S.d[tt].d[S.pick.v]*25:0}; S.max=2; S.gap=2400; }
-    G.phase='reveal'; S.rv=0; auto(1100); sfx('drum'); changed();
+    if(S.type==='azh'){ var tt=S.teams[0]; S.res[tt]={pts:S.pick.v>=0?S.d[tt].d[S.pick.v]*25:0}; var sq=S.d[tt].d.reduce(function(a,b){return a+b;},0);
+      /* مربعات صاحب السؤال، ثم مربعات اللي وزّع، ثم يدخلون في بعض، ثم المتوافق يتغير لونه */
+      if(S.pick.v>=0) add('pick',1900,{n:4}); if(sq) add('drop',700+sq*SQ,{n:sq}); add('join',900); add('end',0); }
+    G.phase='reveal'; S.rv=0; auto(1200); sfx('drum'); changed();
   };
   function stepReveal(){
-    var S=G.S; S.rv++;
-    if(S.rv>=S.max){
-      [0,1].forEach(function(t){ if(S.res[t]) G.score[t]+=S.res[t].pts; }); S.done=true;
-      sfx(S.res.some(function(r){return r&&r.pts;})?'good':'bad'); hooks.played(G.packId,round().id,Q().id); return;
-    }
-    sfx(S.type==='money'?'out':'reveal'); auto(S.type==='money'&&S.rv>=S.max-2?2400:S.gap);
+    var S=G.S; S.rv++; var x=S.st[S.rv-1];
+    var miss=x.k==='r'&&S.type==='tele'&&E.calc(x.t).hit.length<S.r[x.t].length, hit=x.k==='r'&&S.res[x.t].hit.length, won=x.k==='end'&&S.res.some(function(r){return r&&r.pts;});
+    S.snd=x.k==='a'?'card':x.k==='r'?(miss?'strike+':!hit?'':S.type==='who'?'crown+':'match+')+(S.res[x.t].pts?'good':'bad'):x.k==='ans'?'tally':x.k==='pick'||x.k==='drop'?'sq*'+x.n:x.k==='end'?(won?(S.type==='azh'?'match+good':'good'):'bad'):x.k;
+    if(S.rv>=S.st.length){
+      [0,1].forEach(function(t){ if(S.res[t]) G.score[t]+=S.res[t].pts; }); S.done=true; hooks.played(G.packId,round().id,Q().id);
+    } else auto(x.g);
+    sfx(S.snd,S.rv/S.st.length);
   }
+  /* المقدم يستعجل: نروح لآخر خطوة */
+  E.fast=function(){ var S=G.S; if(G.phase!=='reveal'||S.done) return; S.rv=S.st.length-1; G.A=null; stepReveal(); changed(); };
   E.next=function(){
     var S=G.S;
     if(G.phase==='intro') nextQ();
@@ -186,7 +235,7 @@ function Engine(G,hooks){
   };
   E.skip=function(){ if(G.phase==='intro'){ if(G.ri+1<G.rounds.length) startRound(G.ri+1); else final(); } else if(['count','play','judge','decide','locked','reveal'].indexOf(G.phase)>=0){ G.T=G.A=null; if(G.qi+1<round().qs.length) nextQ(); else endRound(); } changed(); };
   function endRound(){ G.phase='gameEnd'; G.T=G.A=null; var a=G.score[0],b=G.score[1]; G.win=a===b?2:(a>b?0:1); if(a>=b) G.stars[0]++; if(b>=a) G.stars[1]++; G.log.push({type:round().type,score:[a,b],win:G.win}); sfx('win'); }
-  function final(){ G.phase='final'; G.S=null; G.T=G.A=null; sfx('win'); }
+  function final(){ G.phase='final'; G.S=null; G.T=G.A=null; sfx('final'); }
   E.finish=function(){ final(); changed(); };
   E.adjScore=function(t,d){ G.score[t]=Math.max(0,G.score[t]+d); changed(); };
   E.adjStar=function(t,d){ G.stars[t]=Math.max(0,G.stars[t]+d); changed(); };
@@ -198,7 +247,7 @@ function Engine(G,hooks){
     if(out&&S&&['count','play','decide','judge'].indexOf(G.phase)>=0){
       S.r[t]=S.r[t].filter(function(x){return x!==pid;}); if(S.a) delete S.a[pid];
       if(S.d&&S.d[t]&&S.d[t].by===pid){ var c=S.r[t].filter(function(x){return x!==S.star;}); S.d[t].by=members(t).indexOf(G.teams[t].ld)>=0&&G.teams[t].ld!==S.star?G.teams[t].ld:c[0]; }
-      if(S.type==='num'&&S.ord[t][S.turn]===pid) S.cur[t].lock=true;
+      if(S.type==='num'){ delete S.fx[pid]; if(S.ord[t][S.turn]===pid) S.cur[t].lock=true; }
       if(G.phase==='play'&&!E.acting().length) advance();
     }
     changed();
@@ -230,20 +279,23 @@ function Engine(G,hooks){
     if(S.d){ s.tot=S.tot; s.by=S.d.map(function(x){return x&&x.by;}); s.lk=S.d.map(function(x){return x?x.lock:null;}); }
     if(S.type==='azh'){ s.star=S.star; s.sub=S.sub; }
     if(G.phase==='reveal'){
-      if(S.a) s.a=[0,1].map(function(t){ return S.rv>t?{l:S.r[t].map(function(p){ var a=S.a[p]; return {p:p,v:S.type==='who'?(a.v?P(a.v).name:''):a.v,x:a.void?1:0,h:S.res[t].hit.indexOf(p)>=0?1:0}; }),pct:S.res[t].pct,ok:S.res[t].ok,pts:S.res[t].pts}:null; });
-      if(S.type==='money'){ s.d=S.d.map(function(x){return x.d;}); s.out=S.out.slice(0,S.rv); if(S.done) s.ans=q.ans; s.pts=S.done?S.res.map(function(x){return x.pts;}):null; }
-      if(S.type==='num'){ if(S.rv>=1) s.v=S.v; if(S.rv>=2) s.ans=q.ans; if(S.rv>=3) s.res=S.res; }
-      if(S.type==='azh'){ s.d=S.d.map(function(x){return x&&x.d;}); if(S.rv>=1) s.pick=S.pick.v; if(S.rv>=2) s.pts=S.res.map(function(x){return x&&x.pts;}); }
+      var sh=S.st.slice(0,S.rv),has=function(k,t){ return sh.some(function(x){return x.k===k&&(t==null||x.t===t);}); };
+      s.snd=S.snd; s.pr=S.st.length?S.rv/S.st.length:0; s.ls=sh.length?sh[sh.length-1]:null;
+      if(S.a) s.a=[0,1].map(function(t){ var R=has('r',t),on=function(p){ return sh.some(function(x){return x.k==='a'&&x.p===p;}); }; return {l:S.r[t].map(function(p){ var a=S.a[p]; return on(p)?{p:p,o:1,v:S.type==='who'?(a.v&&P(a.v)?P(a.v).name:''):a.v,x:a.void?1:0,c:S.type==='who'?a.v:undefined,h:R&&S.res[t].hit.indexOf(p)>=0?1:0}:{p:p}; }),r:R?1:0,pct:R?S.res[t].pct:null,ok:R&&S.res[t].ok,pts:R?S.res[t].pts:null}; });
+      if(S.out) s.out=S.out.slice(0,sh.filter(function(x){return x.k==='out';}).length);
+      if(S.type==='money'){ s.d=S.d.map(function(x){return x.d;}); if(S.done) s.ans=q.ans; s.pts=S.done?S.res.map(function(x){return x.pts;}):null; }
+      if(S.type==='num'){ s.v=[0,1].map(function(t){ return S.v[t].map(function(x,i){ return sh.some(function(y){return y.k==='a'&&y.t===t&&y.i===i;})?{p:x.p,n:x.n,o:1}:{p:x.p}; }); }); if(has('ans')) s.ans=q.ans; if(S.done) s.res=S.res; }
+      if(S.type==='azh'){ if(has('drop')||S.done) s.d=S.d.map(function(x){return x&&x.d;}); if(has('pick')) s.pick=S.pick.v; s.mix=S.done?2:has('join')?1:0; if(S.done) s.pts=S.res.map(function(x){return x&&x.pts;}); }
     }
     return o;
   };
   E.team=function(t){ var S=G.S; if(!S||!S.d||!S.d[t]||(S.type==='azh'&&S.sub==='pick')) return {}; return {k:S.k,d:S.d[t].d,m:S.d[t].m}; };
   E.me=function(pid){
     var S=G.S,r=E.role(pid),p=P(pid); if(!p) return {}; var o={pid:pid,k:E.key(pid),role:r}; if(!S||!r) return o; var t=p.t;
-    if(r==='tele'||r==='who'){ var a=S.a[pid]; o.lock=a.lock; o.x=!!a.void; if(a.re) o.re=a.re; if(a.lock) o.v=a.v; }
-    if(r==='num'){ o.lock=S.cur[t].lock; o.prev=S.cur[t].prev; o.first=S.turn===0; o.from=S.turn?P(S.ord[t][S.turn-1]).name:''; if(o.lock) o.v=S.cur[t].n; }
-    if(r==='pick'){ o.lock=S.pick.lock; if(o.lock) o.v=S.pick.v; }
-    if(r==='dist') o.lock=S.d[t].lock;
+    if(r==='tele'||r==='who'){ var a=S.a[pid]; o.lock=a.lock; o.x=!!a.void; if(a.re) o.re=a.re; if(a.lock||(a.re&&r==='who')) o.v=a.v; }
+    if(r==='num'){ var f=S.fx[pid],c=f||S.cur[t],i=f?f.i:S.turn; o.lock=c.lock; o.prev=c.prev; o.first=i===0; o.from=i?P(S.ord[t][i-1]).name:''; if(c.re) o.re=c.re; if(o.lock||f||c.re) o.v=c.n; }
+    if(r==='pick'){ o.lock=S.pick.lock; if(S.pick.re) o.re=S.pick.re; if(o.lock||S.pick.re) o.v=S.pick.v; }
+    if(r==='dist'){ o.lock=S.d[t].lock; if(S.d[t].re) o.re=S.d[t].re; }
     return o;
   };
   return E;

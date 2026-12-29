@@ -12,7 +12,7 @@ function ClientApp(root,code,isScreen){
     else if(!me||(!me.pid&&me.scr==null)) h=isScreen?pickScreen():pickName();
     else h=main();
     var bar=started&&!err&&!gone?(!on?'<div class="net bad">انقطع اتصالك، نحاول نرجعك…</div>':!host?'<div class="net">المقدم انقطع، انتظروا لحظة…</div>':''):'';
-    patch(root,'<div class="app '+(isScreen?'screen':'phone')+(me&&me.scr==='all'?' big':'')+'">'+bar+h+(menu?menuH():'')+'</div>');
+    patch(root,'<div class="app '+(isScreen?'screen':'phone')+(me&&me.scr==='all'?' big':'')+'">'+bar+h+(menu?menuH():'')+'</div>'); after(root);
   }
   function wrap(x){ return '<main class="center gate">'+x+'</main>'; }
   function pickName(){
@@ -36,10 +36,12 @@ function ClientApp(root,code,isScreen){
     clearTimeout(sndT); if(now) sendIn(); else sndT=setTimeout(sendIn,140);
   }
   function doJoin(j){ j.n=uid(); join=j; clearTimeout(wait); wait=j.leave?0:setTimeout(function(){ wait=0; if(!me||(!me.pid&&me.scr==null)) me={err:'ما وصلنا رد من المقدم. تأكد إن الغرفة مفتوحة وحاول مرة ثانية.'}; draw(); },9000); if(isScreen) sessionStorage.setItem('barr.scr.'+code+LU,JSON.stringify(j)); else if(IS_LOCAL) sessionStorage.setItem('barr.join'+LU,JSON.stringify(j)); else Store.set('join.'+code+LU,j); inMsg={j:j}; sendIn(); }
+  function locks(s){ return !s?0:(s.ok?s.ok.length:0)+(s.lk?s.lk.filter(Boolean).length:0); }
   function sounds(o,n){
     if(!o) return; var a=o.phase,b=n.phase,os=o.s,ns=n.s;
-    if(a!==b){ if(a==='play'&&o.T&&o.T.end&&o.T.end-net.now()<500) Snd.play('timeup'); if(b==='intro') Snd.play('intro'); if(b==='play'&&a==='count') Snd.play('go'); if(b==='reveal') Snd.play('drum'); if(b==='gameEnd'||b==='final') Snd.play('win'); }
-    else if(b==='reveal'&&os&&ns&&os.rv!==ns.rv) Snd.play(ns.done?((ns.pts&&ns.pts.some(Boolean))||(ns.a&&ns.a.some(function(x){return x&&x.pts;}))||(ns.res&&ns.res.some(function(x){return x.pts;}))?'good':'bad'):ns.type==='money'?'out':'reveal');
+    if(a!==b){ if(a==='play'&&o.T&&o.T.end&&o.T.end-net.now()<500) Snd.play('timeup'); if(b==='intro') Snd.play('intro'); if(b==='play'&&a==='count') Snd.play('go'); if(b==='reveal') Snd.play('drum'); if(b==='gameEnd') Snd.play('win'); if(b==='final') Snd.play('final'); }
+    else if(b==='reveal'&&os&&ns&&os.rv!==ns.rv) Snd.play(ns.snd,ns.pr);
+    if(ns&&os&&os.k===ns.k&&a==='play'&&b!=='reveal'&&(locks(ns)>locks(os)||(ns.type==='num'&&os.act&&ns.act&&ns.turn===os.turn&&ns.act.length<os.act.length))) Snd.play('in');
   }
   root.addEventListener('click',function(e){
     var b=e.target.closest('[data-a]'); if(!b||b.disabled) return; var a=b.dataset.a,val=b.dataset.v;
@@ -61,7 +63,7 @@ function ClientApp(root,code,isScreen){
     net.on(R+'pub',function(s){ if(!s){ gone=!!on||IS_LOCAL; if(v) { v=null; gone=true; } return draw(); } gone=false; err=''; clearTimeout(ld); var n=JSON.parse(s); sounds(v,n); v=n; draw(); });
     net.on(R+'host',function(s){ host=s!==false; draw(); });
     net.on(R+'to/'+net.uid,function(s){ var n=s?JSON.parse(s):null; if(n&&n.role&&n.role!=='mark'&&(!me||me.k!==n.k||me.role!==n.role)&&v&&v.phase!=='count'){ Snd.play('turn'); if(navigator.vibrate&&navigator.userActivation&&navigator.userActivation.hasBeenActive) navigator.vibrate(120); } me=n; clearTimeout(wait); wait=0; draw(); });
-    net.on(R+'seat/'+net.uid+'/t',function(t){ if(offTeam){ offTeam(); offTeam=null; } team={}; if(t) offTeam=net.on(R+'team/'+t,function(s){ var n=s?JSON.parse(s):{}; if(isScreen&&n.d&&team.d&&n.k===team.k){ var x=sum(n.d)-sum(team.d); if(x) Snd.play(x>0?'coin':'uncoin'); } team=n; draw(); },function(){}); else draw(); });
+    net.on(R+'seat/'+net.uid+'/t',function(t){ if(offTeam){ offTeam(); offTeam=null; } team={}; if(t) offTeam=net.on(R+'team/'+t,function(s){ var n=s?JSON.parse(s):{}; if(isScreen&&n.d&&team.d&&n.k===team.k){ var x=sum(n.d)-sum(team.d); if(x) Snd.play(x<0?'uncoin':v&&v.s&&v.s.type==='azh'?'block':'coin',v&&v.s&&v.s.tot?sum(n.d)/v.s.tot:0); } team=n; draw(); },function(){}); else draw(); });
     net.connected(function(c){ on=c; if(c){ net.bye(R+'pres/'+net.uid,false); Promise.resolve(net.set(R+'pres/'+net.uid,true)).catch(function(){}); if(join&&!inMsg.j){ inMsg.j=join; sendIn(); } } draw(); });
   }).catch(function(e){ console.error(e); err='ما قدرنا نشبك. تأكد من الإنترنت.'; draw(); });
 }

@@ -6,12 +6,12 @@ function HostApp(root){
   Snd.defaults(true,true); Clock.now=function(){ return net?net.now():Date.now(); };
   function savePacks(){ if(!Store.set('packs',packs)) toast('ما انحفظ! مساحة التخزين في الجهاز ممتلئة'); }
   function saveSoon(){ clearTimeout(saveT); if(pack) pack.at=Date.now(); saveT=setTimeout(savePacks,250); }
-  window.addEventListener('pagehide',function(){ savePacks(); if(G) Store.set('game',G); });
+  window.addEventListener('pagehide',function(){ savePacks(); if(G) Store.set('game3',G); });
   function link(scr){ return appUrl(scr?{r:G.code,s:1}:{r:G.code}); }
 
   /* ---------- التشغيل والاتصال ---------- */
   function mkEngine(g){
-    G=g; E=Engine(G,{now:function(){return Clock.now();},change:push,sfx:function(n){ if(n!=='count') Snd.play(n); },played:function(pid,rid,qid){ packs.forEach(function(p){ if(p.id===pid) p.rounds.forEach(function(r){ r.qs.forEach(function(q){ if(q.id===qid) q.pl=Date.now(); }); }); }); savePacks(); }});
+    G=g; E=Engine(G,{now:function(){return Clock.now();},change:push,sfx:function(n,x){ if(n==='coin'&&G.S&&G.S.type==='azh') n='block'; if(n==='lock') n='in'; if(n!=='count') Snd.play(n,x); },played:function(pid,rid,qid){ packs.forEach(function(p){ if(p.id===pid) p.rounds.forEach(function(r){ r.qs.forEach(function(q){ if(q.id===qid) q.pl=Date.now(); }); }); }); savePacks(); }});
   }
   function put(p,v){ if(cache[p]===v) return; cache[p]=v; net.set('rooms/'+G.code+'/'+p,v).catch(function(e){ console.error(p,e); if(cache[p]===v) delete cache[p]; }); }
   function push(){ if(pushT) return; pushT=setTimeout(function(){ pushT=null; flush(); },40); }
@@ -24,7 +24,7 @@ function HostApp(root){
       G.players.forEach(function(p){ if(p.uid){ put('seat/'+p.uid+'/t','t'+p.t); put('to/'+p.uid,JSON.stringify(E.me(p.id))); } });
       Object.keys(G.screens).forEach(function(u){ var s=G.screens[u]; put('seat/'+u+'/t',s==='all'?'all':'t'+s); put('to/'+u,JSON.stringify({scr:s})); });
     }
-    Store.set('game',G); draw();
+    Store.set('game3',G); draw();
   }
   function reapply(){ Object.keys(lastM).forEach(function(u){ var p=G&&G.players.find(function(p){return p.uid===u;}); if(p) E.input(p.id,lastM[u]); }); }
   function drop(u,err){ put('seat/'+u+'/t','x'); put('to/'+u,JSON.stringify(err?{err:err,n:uid()}:{})); }
@@ -60,13 +60,13 @@ function HostApp(root){
     var n=makeNet(), tries=0, dead=setTimeout(function(){ if(U.busy){ U.busy=null; U.modal={t:'msg',h:'ما قدرنا نشبك',p:'تأكد من الإنترنت وحاول مرة ثانية، أو العب بوضع الجهاز الواحد.'}; draw(); } },20000);
     n.start().then(function(){ net=n;
       function fresh(){ g.code=String(1000+Math.floor(Math.random()*9000)); return net.set('rooms/'+g.code,{hostUid:net.uid,at:net.now()}).catch(function(e){ if(++tries<6) return fresh(); throw e; }); }
-      if(!resume){ var od=Store.get('game',null); if(od&&!od.single&&od.code) net.set('rooms/'+od.code,null).catch(function(){}); return fresh(); }
+      if(!resume){ var od=Store.get('game3',null); if(od&&!od.single&&od.code) net.set('rooms/'+od.code,null).catch(function(){}); return fresh(); }
       return net.set('rooms/'+g.code+'/hostUid',net.uid).then(function(){ return net.set('rooms/'+g.code+'/at',net.now()); }).catch(function(){ g.players.forEach(function(p){p.uid=null;p.on=false;}); g.screens={}; g.seen={}; toast('انفتحت غرفة برمز جديد'); return fresh(); });
     }).then(function(){ clearTimeout(dead); U.busy=null; mkEngine(g); U.scr='game'; wasPhase=g.phase; if(g.phase==='lobby'&&g.packId) setPack(g.packId); Wake.req(); window.scrollTo(0,0); attach(); })
     .catch(function(e){ console.error(e); clearTimeout(dead); U.busy=null; net=null; U.modal={t:'msg',h:'ما قدرنا نفتح الغرفة',p:'تأكد من الإنترنت، ومن خطوات Firebase (تفعيل الدخول المجهول وقواعد الحماية).'}; draw(); });
   }
-  function closeGame(){ if(net&&G&&!G.single){ var c=G.code; Promise.resolve(net.set('rooms/'+c,null)).catch(function(){}).then(function(){ setTimeout(function(){ location.reload(); },150); }); } Store.del('game'); var had=!!net; G=E=null; U={scr:'home',modal:null,open:{},sel:[],pass:null}; if(!had) draw(); }
-  document.addEventListener('visibilitychange',function(){ if(document.hidden&&E&&(G.T||G.A)) { E.pause(true); Store.set('game',G); } });
+  function closeGame(){ if(net&&G&&!G.single){ var c=G.code; Promise.resolve(net.set('rooms/'+c,null)).catch(function(){}).then(function(){ setTimeout(function(){ location.reload(); },150); }); } Store.del('game3'); var had=!!net; G=E=null; U={scr:'home',modal:null,open:{},sel:[],pass:null}; if(!had) draw(); }
+  document.addEventListener('visibilitychange',function(){ if(document.hidden&&E&&(G.T||G.A)) { E.pause(true); Store.set('game3',G); } });
   setInterval(function(){ if(E) E.tick(); },100);
 
   /* ---------- وضع الجهاز الواحد: الايباد يدور ---------- */
@@ -80,7 +80,7 @@ function HostApp(root){
   function when(t){ try{ return new Date(t).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'long'}); }catch(e){ return ''; } }
   function cntQ(p){ return p.rounds.reduce(function(a,r){return a+r.qs.length;},0); }
   function bad(p){ return p.rounds.reduce(function(a,r){return a+r.qs.filter(function(q){return qProblem(r.type,q);}).length;},0); }
-  function saved(){ var g=Store.get('game',null); return g&&(g.phase!=='lobby'||g.players.length)?g:null; }
+  function saved(){ var g=Store.get('game3',null); return g&&(g.phase!=='lobby'||g.players.length)?g:null; }
   function home(){
     var sv=saved();
     return '<div class="hero">'+LOGO+'</div>'+
@@ -95,13 +95,15 @@ function HostApp(root){
   /* ---------- صفحة التجهيز ---------- */
   function fld(path,val,ph,cls,extra){ return '<input class="inp '+(cls||'')+'" data-b="'+path+'" value="'+esc(val)+'" placeholder="'+esc(ph)+'" aria-label="'+esc(ph)+'" '+(extra||'')+'>'; }
   function num(path,val,label,min,max,step,suf){ return '<div class="stepper"><span>'+label+'</span><button class="btn sq" data-a="st" data-v="'+[path,-step,min,max].join('|')+'" aria-label="نقص '+label+'">−</button><b><span class="px">'+val+'</span>'+(suf||'')+'</b><button class="btn sq" data-a="st" data-v="'+[path,step,min,max].join('|')+'" aria-label="زد '+label+'">+</button></div>'; }
+  /* نفس العداد بس الرقم ينكتب باليد */
+  function numT(path,val,label,min,max,step,suf){ return num(path,val,label,min,max,step,suf).replace('<span class="px">'+val+'</span>','<input class="inp px" inputmode="numeric" maxlength="4" data-n="'+[path,min,max].join('|')+'" value="'+val+'" aria-label="'+label+'">'); }
   function edit(){
     var p=pack;
     return '<div class="bar sticky"><button class="btn ghost" data-a="packs">الرجوع</button>'+fld('name',p.name,'اسم اللعبة','name')+'<span class="saved">ينحفظ تلقائي</span><button class="btn main" data-a="play" data-v="'+p.id+'"'+(p.rounds.length?'':' disabled')+'>افتح غرفة</button></div>'+
       p.rounds.map(function(r,i){
         var o=!!U.open[r.id],b=r.qs.filter(function(q){return qProblem(r.type,q);}).length,R='rounds.'+i+'.';
         return '<section class="rnd" data-k="'+r.id+'"><header><button class="rh" data-a="tog" data-v="'+r.id+'" aria-expanded="'+o+'"><b class="px">'+(i+1)+'</b><span>'+esc(TYPES[r.type].name)+'</span><small>'+r.qs.length+' أسئلة'+(b?' · <em>'+b+' ناقصة</em>':'')+'</small></button><div class="ra"><button class="btn sq" data-a="r-up" data-v="'+i+'" aria-label="قدّم اللعبة"'+(i?'':' disabled')+'>▲</button><button class="btn sq" data-a="r-dn" data-v="'+i+'" aria-label="أخّر اللعبة"'+(i<p.rounds.length-1?'':' disabled')+'>▼</button><button class="btn ghost" data-a="r-copy" data-v="'+i+'">نسخ</button><button class="btn ghost" data-a="r-del" data-v="'+i+'">حذف</button></div></header>'+
-        (o?'<div class="rb"><div class="opts">'+num(R+'opts.time',r.opts.time,r.type==='azh'?'وقت الاختيار':'الوقت',10,180,5,' ث')+(r.type==='azh'?num(R+'opts.time2',r.opts.time2,'وقت التوزيع',10,180,5,' ث'):'')+(r.opts.pct?num(R+'opts.pct',r.opts.pct,'النسبة المطلوبة',10,100,10,'%'):'')+(r.type==='num'?num(R+'opts.n',r.opts.n,'عدد المجاوبين من كل فريق',1,10,1):'')+'</div>'+
+        (o?'<div class="rb"><div class="opts">'+num(R+'opts.time',r.opts.time,r.type==='azh'?'وقت الاختيار':'الوقت',10,180,5,' ث')+(r.type==='azh'?num(R+'opts.time2',r.opts.time2,'وقت التوزيع',10,180,5,' ث'):'')+(r.opts.pct?numT(R+'opts.pct',r.opts.pct,'النسبة المطلوبة',1,100,10,'%'):'')+(r.type==='num'?num(R+'opts.n',r.opts.n,'عدد المجاوبين من كل فريق',1,10,1):'')+'</div>'+
           (r.type==='azh'&&r.qs.length%2?'<p class="warnp">الأسئلة بالتناوب بين الفريقين، فخل عددها زوجي. السؤال الأخير ما بينلعب.</p>':'')+
           '<ol class="qs">'+r.qs.map(function(q,j){ var Q=R+'qs.'+j+'.',pr=qProblem(r.type,q); return '<li class="qe" data-k="'+q.id+'"><div class="qt"><b class="px">'+(j+1)+'</b><textarea class="inp" rows="1" data-b="'+Q+'q" placeholder="اكتب السؤال" aria-label="السؤال">'+esc(q.q)+'</textarea></div>'+
             (r.type==='tele'?'<div class="seg"><button class="'+(q.mode!=='diff'?'on':'')+'" data-a="mode" data-v="'+i+'|'+j+'|same">نفس الجواب</button><button class="'+(q.mode==='diff'?'on':'')+'" data-a="mode" data-v="'+i+'|'+j+'|diff">أجوبة مختلفة</button></div>':'')+
@@ -138,14 +140,16 @@ function HostApp(root){
     var S=G.S,q=E.Q(),ph=G.phase;
     if(!S||['play','judge','locked','decide'].indexOf(ph)<0) return ph==='lobby'?lobby():'<main class="stage" data-ph="'+ph+'">'+stage(v,null,null)+'</main>';
     var h='<main class="stage hostS">'+(S.type==='tele'?modeChip(q):'')+'<h2 class="q sm">'+esc(q.q)+'</h2>';
-    if(S.type==='tele'||S.type==='who') h+=two(function(t){ var c=E.calc(t); return '<h3>'+esc(G.teams[t].n)+' <b class="px">'+c.pct+'%</b>'+(c.ok?' <span class="okp">+'+c.pts+'</span>':'')+'</h3><ul class="hl">'+S.r[t].map(function(p){ var a=S.a[p],pl=E.P(p),tx=S.type==='who'?(a.v?E.P(a.v).name:''):a.v,sel=U.sel.indexOf(p)>=0; return '<li class="ha'+(a.void?' x':'')+(a.lock?' lk':'')+(c.hit.indexOf(p)>=0?' hit':'')+(sel?' sel':'')+'" data-k="'+p+'"><button class="hm" data-a="'+(S.type==='tele'&&tx?'sel':'noop')+'" data-v="'+p+'"><span>'+(a.lock?'✓ ':'')+esc(pl.name)+'</span><b>'+(esc(tx)||(ph==='play'?'…':'—'))+'</b></button>'+(S.type==='tele'?'<button class="btn ghost" data-a="void" data-v="'+p+'">'+(a.void?'رجّعه':'إلغاء')+'</button>'+(a.lock||a.void||ph==='judge'?'<button class="btn ghost" data-a="rew" data-v="'+p+'">إعادة كتابة</button>':''):'')+(!a.lock&&!a.void&&!G.single&&ph==='play'?'<button class="btn ghost" data-a="behalf" data-v="'+p+'">جاوب عنه</button>':'')+'</li>'; }).join('')+'</ul>'; })+
+    if(S.type==='tele'||S.type==='who') h+=two(function(t){ var c=E.calc(t); return '<h3>'+esc(G.teams[t].n)+' <b class="px">'+c.pct+'%</b>'+(c.ok?' <span class="okp">+'+c.pts+'</span>':'')+'</h3><ul class="hl">'+S.r[t].map(function(p){ var a=S.a[p],pl=E.P(p),tx=S.type==='who'?(a.v?E.P(a.v).name:''):a.v,sel=U.sel.indexOf(p)>=0; return '<li class="ha'+(a.void?' x':'')+(a.lock?' lk':'')+(c.hit.indexOf(p)>=0?' hit':'')+(sel?' sel':'')+'" data-k="'+p+'"><button class="hm" data-a="'+(S.type==='tele'&&tx?'sel':'noop')+'" data-v="'+p+'"><span>'+(a.lock?'✓ ':'')+esc(pl.name)+'</span><b>'+(esc(tx)||(ph==='play'?'…':'—'))+'</b></button>'+(S.type==='tele'?'<button class="btn ghost" data-a="void" data-v="'+p+'">'+(a.void?'رجّعه':'إلغاء')+'</button>'+(a.lock||a.void||ph==='judge'?'<button class="btn ghost" data-a="rew" data-v="'+p+'">رجّعه له</button>':''):bk(p,t))+(!a.lock&&!a.void&&!G.single&&ph==='play'?'<button class="btn ghost" data-a="behalf" data-v="'+p+'">جاوب عنه</button>':'')+'</li>'; }).join('')+'</ul>'; })+
       (S.type==='tele'?'<div class="bar judge"><button class="btn" data-a="merge"'+(U.sel.length>1?'':' disabled')+'>خلهم نفس الجواب</button><button class="btn" data-a="split"'+(U.sel.length?'':' disabled')+'>افصل الجواب</button><span class="note">اضغط على الأجوبة لتحديدها</span></div>':'');
     if(S.type==='money') h+=two(function(t){ var x=S.d[t]; return dHead(t,x,S)+moneyRows(v,{d:x.d,m:x.m,ans:q.ans}); });
-    if(S.type==='num') h+='<p class="lead">الجواب الصحيح: <b class="px">'+fmtNum(q.ans)+'</b> '+esc(q.unit||'')+'</p>'+two(function(t){ return '<h3>'+esc(G.teams[t].n)+'</h3><ul class="hl">'+S.ord[t].map(function(p,i){ var past=S.v[t][i],cur=!past&&i===S.turn&&ph==='play',val=past?fmtNum(past.n):cur?(S.cur[t].n||'…'):'—'; return '<li class="ha'+(past||(cur&&S.cur[t].lock)?' lk':'')+(cur?' cur':'')+'"><div class="hm"><span>'+esc(E.P(p).name)+'</span><b class="px">'+esc(val)+'</b></div>'+(cur&&!S.cur[t].lock&&!G.single?'<button class="btn ghost" data-a="behalf" data-v="'+p+'">جاوب عنه</button>':'')+'</li>'; }).join('')+'</ul>'; });
-    if(S.type==='azh'){ var t=S.teams[0],x=S.d[t]; h+='<div class="t'+t+'"><p class="lead"><b>'+esc(E.P(S.star).name)+'</b> '+(S.pick.lock?'اختار <b class="hl1">'+esc(q.opts[S.pick.v])+'</b>':S.pick.v>=0?'محتار على '+esc(q.opts[S.pick.v])+'…':'يختار…')+(S.sub==='pick'&&!G.single?' <button class="btn ghost" data-a="behalf" data-v="'+S.star+'">جاوب عنه</button>':'')+'</p>'+(S.sub==='dist'?dHead(t,x,S):'')+columns(v,{d:x.d,m:x.m,pick:S.pick.v>=0?S.pick.v:null})+'</div>'; }
+    if(S.type==='num') h+='<p class="lead">الجواب الصحيح: <b class="px">'+fmtNum(q.ans)+'</b> '+esc(q.unit||'')+'</p>'+two(function(t){ return '<h3>'+esc(G.teams[t].n)+'</h3><ul class="hl">'+S.ord[t].map(function(p,i){ var fx=S.fx[p],past=!fx&&S.v[t][i],cur=!!fx||(!past&&!S.over&&i===S.turn&&ph==='play'),val=fx?(fx.n||'…'):past?fmtNum(past.n):cur?(S.cur[t].n||'…'):'—'; return '<li class="ha'+(past||(cur&&(fx||S.cur[t]).lock)?' lk':'')+(cur?' cur':'')+'"><div class="hm"><span>'+esc(E.P(p).name)+'</span><b class="px">'+esc(val)+'</b></div>'+(cur&&!(fx||S.cur[t]).lock&&!G.single?'<button class="btn ghost" data-a="behalf" data-v="'+p+'">جاوب عنه</button>':bk(p,t))+'</li>'; }).join('')+'</ul>'; });
+    if(S.type==='azh'){ var t=S.teams[0],x=S.d[t]; h+='<div class="t'+t+'"><p class="lead"><b>'+esc(E.P(S.star).name)+'</b> '+(S.pick.lock?'اختار <b class="hl1">'+esc(q.opts[S.pick.v])+'</b>':S.pick.v>=0?'محتار على '+esc(q.opts[S.pick.v])+'…':'يختار…')+(S.pick.lock?' '+bk(S.star,t):'')+(S.sub==='pick'&&!G.single?' <button class="btn ghost" data-a="behalf" data-v="'+S.star+'">جاوب عنه</button>':'')+'</p>'+(S.sub==='dist'?dHead(t,x,S):'')+columns(v,{d:x.d,m:x.m,pick:S.pick.v>=0?S.pick.v:null})+'</div>'; }
     return h+'</main>';
   }
-  function dHead(t,x,S){ return '<h3>'+esc(G.teams[t].n)+'</h3><p class="dh">'+esc(E.P(x.by).name)+(x.lock?' ✓ قفّل':' يوزع، باقي <b class="px">'+(S.type==='money'?S.tot-sum(x.d):(S.tot-sum(x.d))*25+'%')+'</b>')+(!x.lock&&!G.single&&G.phase==='play'?' <button class="btn ghost" data-a="behalf" data-v="'+x.by+'">وزّع عنه</button>':'')+'</p>'; }
+  /* زر إرجاع السؤال للاعب، بنفس الشكل في كل الألعاب */
+  function bk(p,t){ return !G.single&&E.backable(t).indexOf(p)>=0?'<button class="btn ghost" data-a="back1" data-v="'+p+'">رجّعه له</button>':''; }
+  function dHead(t,x,S){ return '<h3>'+esc(G.teams[t].n)+'</h3><p class="dh">'+esc(E.P(x.by).name)+(x.lock?' ✓ قفّل':' يوزع، باقي <b class="px">'+(S.type==='money'?S.tot-sum(x.d):(S.tot-sum(x.d))*25+'%')+'</b>')+(!x.lock&&!G.single&&G.phase==='play'?' <button class="btn ghost" data-a="behalf" data-v="'+x.by+'">وزّع عنه</button>':'')+(x.lock?' '+bk(x.by,t):'')+'</p>'; }
   function lobby(){
     if(G.single) return '<main class="stage lob"><div class="center"><h1 class="title">وضع الجهاز الواحد</h1><p class="lead">الايباد يدور بين اللاعبين. كل ما جاء دور لاعب يطلع اسمه، وما فيه وقت محدد.</p></div>'+two(function(t){ return '<h3>'+esc(G.teams[t].n)+'</h3><ul class="pls">'+G.players.filter(function(p){return p.t===t;}).map(function(p){return pRow(p,t,true);}).join('')+'</ul>'; })+'</main>';
     var pk=packs.find(function(x){return x.id===G.packId;}),n=G.players.length,c=[E.members(0).length,E.members(1).length],on=G.players.filter(function(p){return p.on;}).length,
@@ -163,14 +167,14 @@ function HostApp(root){
     if(ph==='play') return b('stop','أنهِ الوقت','');
     if(ph==='judge') return b('reveal','اعتمد واكشف'); if(ph==='locked') return b('reveal','اكشف');
     if(ph==='decide') return b('ext','زدهم 20 ثانية')+(S.sub==='pick'?b('behalfstar','جاوب عنه',''):b('acc','اعتمد التوزيع الحالي',''));
-    if(ph==='reveal') return S.done?b('next',G.qi+1<E.round().qs.length?'السؤال التالي':'نتيجة اللعبة'):'<span class="note">الكشف…</span>';
+    if(ph==='reveal') return S.done?b('next',G.qi+1<E.round().qs.length?'السؤال التالي':'نتيجة اللعبة'):(S.rv?b('fast','اكشف الكل','ghost'):'<span class="note">الكشف…</span>');
     if(ph==='gameEnd') return b('next',G.ri+1<G.rounds.length?'اللعبة التالية':'النتيجة النهائية'); if(ph==='final') return G.single?b('close','الرجوع للرئيسية'):b('again','لعبة ثانية بنفس الغرفة')+b('close','إنهاء الغرفة','x');
     return '';
   }
   function game(){
     var v=E.pub(),mid=['count','play','judge','decide','locked','reveal'].indexOf(G.phase)>=0;
     if(U.pass&&G.phase!=='lobby') return passH(v);
-    return (!G.single&&!online?'<div class="net bad">انقطع اتصالك. اللعبة موقفة لين يرجع.</div>':'')+topBar(v)+hostPlay(v)+'<div class="foot">'+progress(v)+'<div class="ctl"><div class="cm">'+mainBtn()+'</div>'+(mid?'<button class="btn ghost" data-a="pause">'+(G.paused?'تشغيل':'إيقاف')+'</button>'+(G.T?'<button class="btn ghost" data-a="plus">+15 ث</button>':''):'')+(G.phase!=='lobby'&&G.phase!=='final'&&G.phase!=='gameEnd'?'<button class="btn ghost" data-a="skip">تخطي</button>':'')+(G.phase!=='lobby'&&G.phase!=='final'?'<button class="btn ghost" data-a="m-players">اللاعبون</button>':'')+'<button class="btn ghost" data-a="m-tools">أدوات</button></div></div>';
+    return (!G.single&&!online?'<div class="net bad">انقطع اتصالك. اللعبة موقفة لين يرجع.</div>':'')+topBar(v)+hostPlay(v)+'<div class="foot">'+progress(v)+'<div class="ctl"><div class="cm">'+mainBtn()+'</div>'+(mid?'<button class="btn ghost" data-a="pause">'+(G.paused?'تشغيل':'إيقاف')+'</button>'+(G.T?'<button class="btn ghost" data-a="plus">+15 ث</button>':'')+(G.phase!=='count'?'<button class="btn ghost" data-a="m-back">رجّع السؤال</button>':''):'')+(G.phase!=='lobby'&&G.phase!=='final'&&G.phase!=='gameEnd'?'<button class="btn ghost" data-a="skip">تخطي</button>':'')+(G.phase!=='lobby'&&G.phase!=='final'?'<button class="btn ghost" data-a="m-players">اللاعبون</button>':'')+'<button class="btn ghost" data-a="m-tools">أدوات</button></div></div>';
   }
   function passH(v){
     var p=U.pass;
@@ -186,19 +190,27 @@ function HostApp(root){
     if(m.t==='ask') x='<h2>'+esc(m.h)+'</h2><p>'+esc(m.p||'')+'</p><div class="bar"><button class="btn main" data-a="yes">'+esc(m.y)+'</button><button class="btn ghost" data-a="x">إلغاء</button></div>';
     if(m.t==='msg') x='<h2>'+esc(m.h)+'</h2><p>'+esc(m.p)+'</p>'+done;
     if(m.t==='fire') x='<h2>باقي ربط Firebase</h2><p>اللعب من الجوالات يحتاج حساب Firebase مجاني يتجهز مرة وحدة. الخطوات في ملف «خطوات Firebase».</p><p>تقدر تلعب الحين بوضع الجهاز الواحد.</p>'+done;
-    if(m.t==='settings') x='<h2>الإعدادات</h2>'+soundPanel()+(IS_LOCAL||fireReady()?'<button class="btn" data-a="test">افحص الاتصال</button>'+(m.r?'<p class="note">'+esc(m.r)+'</p>':''):'<p class="note">Firebase ما انربط للحين، والمتاح وضع الجهاز الواحد.</p>')+'<p class="note">عشان ما تضيع تجهيزاتك: أضف اللعبة للشاشة الرئيسية وافتحها منها دايم، وصدّر نسخة من التجهيزات المهمة.</p>'+done;
+    if(m.t==='settings') x='<h2>الإعدادات</h2>'+soundPanel()+'<button class="btn" data-a="m-snd">اسمع الأصوات</button>'+(IS_LOCAL||fireReady()?'<button class="btn" data-a="test">افحص الاتصال</button>'+(m.r?'<p class="note">'+esc(m.r)+'</p>':''):'<p class="note">Firebase ما انربط للحين، والمتاح وضع الجهاز الواحد.</p>')+'<p class="note">عشان ما تضيع تجهيزاتك: أضف اللعبة للشاشة الرئيسية وافتحها منها دايم، وصدّر نسخة من التجهيزات المهمة.</p>'+done;
     if(m.t==='bank'){ var r=pack.rounds[m.i]; x='<h2>أسئلة جاهزة: '+esc(TYPES[r.type].name)+'</h2><div class="blist">'+BANK[r.type].map(function(b,i){ var t=r.type==='who'?b:b[0],has=r.qs.some(function(q){return q.q===t;}); return '<button class="row'+(has?' sel':'')+'" data-a="bk" data-v="'+i+'" aria-pressed="'+has+'"><span class="rt">'+esc(t)+'</span>'+(r.type==='tele'?'<small>'+(b[1]==='same'?'نفس الجواب':'مختلف')+'</small>':'')+'<b>'+(has?'✓':'+')+'</b></button>'; }).join('')+'</div>'+done; }
     if(m.t==='players') x='<h2>اللاعبون</h2>'+(G.single?'':'<div class="join sm">'+qrSVG(link())+'<p>الرمز <b class="px">'+G.code+'</b></p></div>')+two(function(t){return '<h3>'+esc(G.teams[t].n)+'</h3><ul class="pls">'+G.players.filter(function(p){return p.t===t;}).map(function(p){return pRow(p,t,true);}).join('')+'</ul>';})+'<form class="addp" data-f="addg"><input class="inp" id="gname" placeholder="لاعب جديد" autocomplete="off" aria-label="لاعب جديد"><button class="btn">أضف</button></form><p class="note">نقل اللاعبين والإضافة تأثيرها من السؤال الجاي.</p>'+done;
-    if(m.t==='tools') x='<h2>أدوات المقدم</h2>'+two(function(t){ return '<h3>'+esc(G.teams[t].n)+'</h3><div class="stepper"><span>النقاط</span><button class="btn sq" data-a="sc" data-v="'+t+'|-1">−</button><b class="px">'+G.score[t]+'</b><button class="btn sq" data-a="sc" data-v="'+t+'|1">+</button></div><div class="stepper"><span>النجوم</span><button class="btn sq" data-a="ss" data-v="'+t+'|-1">−</button><b class="px">'+G.stars[t]+'</b><button class="btn sq" data-a="ss" data-v="'+t+'|1">+</button></div>'; })+soundPanel()+(G.single?'':'<button class="btn" data-a="screens">باركود شاشات العرض</button>')+(G.phase!=='final'&&G.phase!=='lobby'?'<button class="btn ghost" data-a="fin">روح للنتيجة النهائية</button>':'')+'<button class="btn ghost" data-a="leave">اطلع وكمّل بعدين</button><button class="btn ghost" data-a="close">إنهاء اللعبة وحذفها</button>'+done;
+    if(m.t==='tools') x='<h2>أدوات المقدم</h2>'+two(function(t){ return '<h3>'+esc(G.teams[t].n)+'</h3><div class="stepper"><span>النقاط</span><button class="btn sq" data-a="sc" data-v="'+t+'|-1">−</button><b class="px">'+G.score[t]+'</b><button class="btn sq" data-a="sc" data-v="'+t+'|1">+</button></div><div class="stepper"><span>النجوم</span><button class="btn sq" data-a="ss" data-v="'+t+'|-1">−</button><b class="px">'+G.stars[t]+'</b><button class="btn sq" data-a="ss" data-v="'+t+'|1">+</button></div>'; })+soundPanel()+'<button class="btn" data-a="m-snd">اسمع الأصوات</button>'+(G.single?'':'<button class="btn" data-a="screens">باركود شاشات العرض</button>')+(G.phase!=='final'&&G.phase!=='lobby'?'<button class="btn ghost" data-a="fin">روح للنتيجة النهائية</button>':'')+'<button class="btn ghost" data-a="leave">اطلع وكمّل بعدين</button><button class="btn ghost" data-a="close">إنهاء اللعبة وحذفها</button>'+done;
     if(m.t==='screens') x='<h2>شاشات العرض</h2><p>صوّر الباركود من الجهاز اللي بتعرض عليه، أو أرسل له الرابط. بعدها اختر: شاشة عامة أو شاشة فريق.</p><div class="join sm">'+qrSVG(link(1))+'</div><p class="lk" dir="ltr">'+esc(link(1))+'</p><div class="shares">'+(navigator.share?'<button class="btn main" data-a="share" data-v="1">شارك الرابط</button>':'')+'<button class="btn'+(navigator.share?'':' main')+'" data-a="copyl" data-v="1">انسخ الرابط</button></div><p class="note">للابتوب أو التلفزيون: افتح اللعبة، ثم «دخول اللاعبين»، واكتب الرمز <b class="px">'+G.code+'</b> واضغط «افتحها كشاشة عرض».</p><p class="note">متصل الحين: '+Object.keys(G.screens).filter(function(u){return pres[u];}).length+' شاشات</p><button class="btn ghost" data-a="x">تم</button>';
     if(m.t==='pick'){ var cur=G?G.packId:U.setup.pack,sk=G?G.skip:U.setup.skip; x='<h2>اختر اللعبة</h2>'+(packs.length?'<div class="plist">'+packs.slice().sort(function(a,b){return b.at-a.at;}).map(function(p){ var rs=playable(p,sk),q=rs.reduce(function(a,r){return a+r.qs.length;},0); return '<button class="opt'+(p.id===cur?' sel':'')+'" data-a="setpack" data-v="'+p.id+'"'+(q?'':' disabled')+'>'+esc(p.name||'بدون اسم')+'<small>'+(q?rs.map(function(r){return esc(TYPES[r.type].name)+' '+r.qs.length;}).join('، '):'ما فيها أسئلة جاهزة للعب')+'</small></button>'; }).join('')+'</div>':'<p>ما عندك ألعاب جاهزة. سوّ لعبة من «إعداد الألعاب».</p>')+(G?'<p class="note">تبي تعدّل على لعبة؟ من أدوات اختر «اطلع وكمّل بعدين»، والغرفة تبقى واللاعبين ينتظرونك.</p>':'')+'<button class="btn ghost" data-a="x">إغلاق</button>'; }
+    if(m.t==='sounds') x='<h2>أصوات اللعبة</h2><p class="note">اضغط على أي صوت عشان تسمعه.</p>'+soundList()+done;
+    if(m.t==='back'){
+      if(!G.S||['play','judge','locked','decide','reveal'].indexOf(G.phase)<0){ U.modal=null; return ''; }
+      var L=E.canBack()?[E.backable(0),E.backable(1)]:[[],[]],all=L[0].concat(L[1]);
+      x='<h2>رجّع السؤال</h2>'+(G.phase==='reveal'?'<p>'+(G.S.done?'نقاط هذا السؤال تنشال، وتنحسب من جديد بعد الكشف.':'الكشف يوقف وترجع لمراجعة الأجوبة.')+'</p><button class="btn main" data-a="review">ارجع لمراجعة الأجوبة</button>'
+        :all.length?'<p class="note">اختر مين يعدّل جوابه. الباقين تبقى أجوبتهم.</p>'+two(function(t){ return '<h3>'+esc(G.teams[t].n)+'</h3>'+(L[t].length?L[t].map(function(p){ return '<button class="btn" data-a="back1" data-v="'+p+'">'+esc(E.P(p).name)+'</button>'; }).join('')+(L[t].length>1?'<button class="btn ghost" data-a="backt" data-v="'+t+'">الفريق كله</button>':''):'<p class="note">ما فيه أجوبة ترجع</p>'); })
+        :'<p>للحين ما أحد أكّد جوابه.</p>')+(G.T?'<button class="btn" data-a="plus">زد 15 ثانية</button>':'')+'<button class="btn ghost" data-a="redo">أعد السؤال من البداية للكل</button><button class="btn ghost" data-a="x">إغلاق</button>';
+    }
     if(m.t==='behalf'){ var a=actFor(m.pid,E.pub()); if(!a||E.me(m.pid).lock){ U.modal=null; return ''; } x='<p class="kick">تجاوب عن '+esc(E.P(m.pid).name)+'</p>'+a+'<button class="btn ghost" data-a="x">إغلاق</button>'; }
     return '<div class="modal" data-a="bg"><div class="box'+(m.t==='players'||m.t==='bank'||m.t==='tools'?' wideb':'')+'" role="dialog" aria-modal="true">'+x+'</div></div>';
   }
   function ask(h,p,y,f){ U.modal={t:'ask',h:h,p:p,y:y,f:f}; draw(); }
   function draw(){
     var h=U.busy?'<main class="center gate">'+LOGO+'<p class="lead">'+U.busy+'</p></main>':U.scr==='home'?'<main class="page">'+home()+'</main>':U.scr==='packs'?'<main class="page">'+packsPage()+'</main>':U.scr==='edit'?'<main class="page">'+edit()+'</main>':U.scr==='setup'?'<main class="page">'+setup()+'</main>':game();
-    patch(root,'<div class="app host '+U.scr+'">'+h+modal()+'</div>'); root.querySelectorAll('textarea').forEach(grow);
+    patch(root,'<div class="app host '+U.scr+'">'+h+modal()+'</div>'); after(root); root.querySelectorAll('textarea').forEach(grow);
   }
   function grow(t){ t.style.height='auto'; t.style.height=t.scrollHeight+4+'px'; }
   function pub(){ return E.pub(); }
@@ -236,7 +248,7 @@ function HostApp(root){
     'q-up':function(v){ v=ij(v); swap(pack.rounds[v[0]].qs,v[1],v[1]-1); saveSoon(); }, 'q-dn':function(v){ v=ij(v); swap(pack.rounds[v[0]].qs,v[1],v[1]+1); saveSoon(); },
     'q-del':function(v){ v=ij(v); var qs=pack.rounds[v[0]].qs,f=function(){ qs.splice(v[1],1); saveSoon(); draw(); }; if(qs[v[1]].q.trim()) ask('حذف السؤال؟',qs[v[1]].q,'احذف',f); else f(); },
     mode:function(v){ v=ij(v); pack.rounds[v[0]].qs[v[1]].mode=v[2]; saveSoon(); }, ans:function(v){ v=ij(v); pack.rounds[v[0]].qs[v[1]].ans=v[2]; saveSoon(); }, unpl:function(v){ v=ij(v); delete pack.rounds[v[0]].qs[v[1]].pl; saveSoon(); },
-    st:function(v){ v=v.split('|'); setPath(pack,v[0],Math.min(+v[3],Math.max(+v[2],getPath(pack,v[0])+ +v[1]))); saveSoon(); },
+    st:function(v){ v=v.split('|'); var k=+v[1],o=getPath(pack,v[0]),q=Math.abs(k); setPath(pack,v[0],Math.min(+v[3],Math.max(+v[2],k>0?Math.floor(o/q)*q+q:Math.ceil(o/q)*q-q))); var f=root.querySelector('[data-n^="'+v[0]+'|"]'); if(f) f.value=getPath(pack,v[0]); saveSoon(); },
     bank:function(v){ U.modal={t:'bank',i:+v}; },
     bk:function(v){ var r=pack.rounds[U.modal.i],q=bankQ(r.type,+v),k=r.qs.findIndex(function(x){return x.q===q.q;}); if(k>=0) r.qs.splice(k,1); else { if(r.qs.length&&!r.qs[r.qs.length-1].q.trim()&&!(r.qs[r.qs.length-1].opts||[]).some(Boolean)) r.qs.pop(); r.qs.push(q); } saveSoon(); },
     shuf:function(){ if(G) return E.shuffle(); var s=U.setup; shuffle(s.players).forEach(function(p,i){ p.t=i%2; }); fixLead(); Snd.play('tap'); },
@@ -244,17 +256,20 @@ function HostApp(root){
     mv:function(v){ if(G) E.move(v); else { var p=U.setup.players.find(function(p){return p.id===v;}); p.t=1-p.t; fixLead(); } },
     lead:function(v){ if(G) E.setLead(v); else { var p=U.setup.players.find(function(p){return p.id===v;}); U.setup.teams[p.t].ld=v; fixLead(); } },
     open1:function(){ mkEngine(build(true)); wasPhase='lobby'; go('game'); Wake.req(); flush(); },
-    resume:function(){ var g=Store.get('game',null); if(!g) return; if(g.T||g.A){ if(!g.paused){ [g.T,g.A].forEach(function(x){ if(x) x.left=Math.max(5000,Math.min(x.dur||5000,x.end-Date.now())); }); g.paused=true; } } if(g.single){ mkEngine(g); go('game'); Wake.req(); flush(); } else openRoom(g,true); },
-    'drop-game':function(){ ask('حذف اللعبة اللي ما خلصت؟','أسئلتها تبقى محفوظة في إعداد الألعاب.','احذف',function(){ Store.del('game'); draw(); }); },
+    resume:function(){ var g=Store.get('game3',null); if(!g) return; if(g.T||g.A){ if(!g.paused){ [g.T,g.A].forEach(function(x){ if(x) x.left=Math.max(5000,Math.min(x.dur||5000,x.end-Date.now())); }); g.paused=true; } } if(g.single){ mkEngine(g); go('game'); Wake.req(); flush(); } else openRoom(g,true); },
+    'drop-game':function(){ ask('حذف اللعبة اللي ما خلصت؟','أسئلتها تبقى محفوظة في إعداد الألعاب.','احذف',function(){ Store.del('game3'); draw(); }); },
     start:function(){ setPack(G.packId); if(E.ready()) E.start(); }, next:function(){ E.next(); }, stop:function(){ E.stopTime(); }, reveal:function(){ E.reveal(); }, ext:function(){ E.extend(20); if(G.single) U.passOff=null; }, acc:function(){ E.accept(); },
     behalfstar:function(){ E.extend(60); U.modal={t:'behalf',pid:G.S.star}; }, behalf:function(v){ D=null; U.modal={t:'behalf',pid:v}; },
     pause:function(){ E.pause(!G.paused); }, plus:function(){ E.addTime(15); }, skip:function(){ var intro=G.phase==='intro'; if(G.phase==='reveal') return E.skip(); ask(intro?'تخطي هذي اللعبة كاملة؟':'تخطي السؤال؟',intro?'بننتقل للعبة اللي بعدها بدون نجمة.':'ما أحد بياخذ عليه نقاط.','تخطي',function(){ E.skip(); draw(); }); },
     'm-players':function(){ U.modal={t:'players'}; }, 'm-tools':function(){ U.modal={t:'tools'}; }, screens:function(){ U.modal={t:'screens'}; },
+    'm-back':function(){ U.modal={t:'back'}; }, 'm-snd':function(){ U.modal={t:'sounds'}; }, fast:function(){ E.fast(); },
+    back1:function(v){ U.modal=null; U.passOff=null; D=null; E.reopen([v]); }, backt:function(v){ U.modal=null; U.passOff=null; D=null; E.reopenTeam(+v); },
+    review:function(){ U.modal=null; E.review(); }, redo:function(){ ask('نعيد السؤال من البداية؟','كل الأجوبة تنمسح، ونفس اللاعبين يجاوبون من جديد.','أعد السؤال',function(){ U.passOff=null; D=null; E.redo(); draw(); }); },
     sc:function(v){ v=ij(v); E.adjScore(v[0],v[1]); }, ss:function(v){ v=ij(v); E.adjStar(v[0],v[1]); },
     kick:function(v){ var p=E.P(v); if(p.uid) drop(p.uid); p.uid=null; p.on=false; E.touch(); }, out:function(v){ E.setOut(v,!E.P(v).out); },
     'void':function(v){ E.voidAns(v); }, rew:function(v){ if(G.single) U.passOff=null; E.rewrite(v); }, sel:function(v){ var i=U.sel.indexOf(v); if(i>=0) U.sel.splice(i,1); else U.sel.push(v); }, merge:function(){ E.merge(U.sel); U.sel=[]; }, split:function(){ E.split(U.sel); U.sel=[]; },
     fin:function(){ ask('ننهي اللعبة الحين؟','بتطلع النتيجة النهائية بالنجوم الحالية.','أنهِ',function(){ E.finish(); draw(); }); },
-    leave:function(){ if(G.phase!=='lobby') E.pause(true); Store.set('game',G); location.reload(); }, close:function(){ if(G.phase==='final') return closeGame(); ask('إنهاء اللعبة وحذفها؟','ما تقدر تكملها بعدين. أسئلتها تبقى محفوظة في إعداد الألعاب.','أنهِ اللعبة',closeGame); },
+    leave:function(){ if(G.phase!=='lobby') E.pause(true); Store.set('game3',G); location.reload(); }, close:function(){ if(G.phase==='final') return closeGame(); ask('إنهاء اللعبة وحذفها؟','ما تقدر تكملها بعدين. أسئلتها تبقى محفوظة في إعداد الألعاب.','أنهِ اللعبة',closeGame); },
     'pass-open':function(){ U.pass.open=true; D=null; }, 'pass-back':function(){ U.pass=null; }, 'pass-host':function(){ U.passOff=G.S.k+G.phase; U.pass=null; }
   };
   function build(single){ var s=U.setup,p=packs.find(function(x){return x.id===s.pack;}); return makeGame({single:single,packId:p.id,packName:p.name||'بدون اسم',rounds:playable(p,s.skip),players:clone(s.players),teams:clone(s.teams)}); }
@@ -266,18 +281,23 @@ function HostApp(root){
     if(D&&E&&curPid()&&/^p-(lock|set|add|inc|dec|mark)$/.test(a)){ var pid=curPid(); if(playAct(a,v,pub(),E.me(pid),D,E.team(E.P(pid).t))) sendP(pid); draw(); return; }
     if(A[a]){ A[a](v); if(!/^(noop|sel|p-)/.test(a)) Snd.play('tap'); draw(); }
   });
+  /* رقم مكتوب: ينحفظ إذا كان صحيح، وعند الخروج من الخانة ينضبط بين أقل وأكثر قيمة */
+  function typed(t,end){ var a=t.dataset.n.split('|'),n=toNum(t.value.replace(/[%٪]/g,'')); if(n===null) return; n=Math.round(n); if(end) n=Math.min(+a[2],Math.max(+a[1],n)); if(n>=+a[1]&&n<=+a[2]){ setPath(pack,a[0],n); saveSoon(); } }
+  root.addEventListener('focusin',function(e){ if(e.target.dataset.n) e.target.select(); });
+  root.addEventListener('keydown',function(e){ if(e.key==='Enter'&&e.target.dataset.n) e.target.blur(); });
   root.addEventListener('input',function(e){
     var t=e.target,d=t.dataset;
+    if(d.n&&pack) typed(t);
     if(d.b&&pack){ setPath(pack,d.b,t.value); saveSoon(); if(t.nodeName==='TEXTAREA') grow(t); }
     if(d.t!=null&&G){ G.teams[+d.t].n=t.value.trim()||('فريق '+(+d.t+1)); var ro=roster(); ro.teams[+d.t].n=G.teams[+d.t].n; Store.set('roster',ro); push(); }
     else if(d.t!=null&&U.setup){ U.setup.teams[+d.t].n=t.value||('فريق '+(+d.t+1)); fixLead(); }
     if(d.p&&D&&curPid()){ D.v=t.value; sendP(curPid()); draw(); }
   });
   root.addEventListener('change',function(e){
-    var t=e.target; if(t.dataset.b) draw(); if(t.dataset.c==='skip'){ if(G){ G.skip=t.checked; setPack(G.packId); } else U.setup.skip=t.checked; draw(); }
+    var t=e.target; if(t.dataset.b) draw(); if(t.dataset.n&&pack){ typed(t,true); draw(); t.value=getPath(pack,t.dataset.n.split('|')[0]); } if(t.dataset.c==='skip'){ if(G){ G.skip=t.checked; setPack(G.packId); } else U.setup.skip=t.checked; draw(); }
     if(t.id==='imp'&&t.files[0]){ var r=new FileReader(); r.onload=function(){ try{ var p=JSON.parse(r.result).pack; if(!p||!Array.isArray(p.rounds)) throw 0; p=cleanPack(p); packs.push(p); savePacks(); toast('انضاف «'+p.name+'»'); }catch(x){ toast('هذا الملف مو من لعبة البر'); } t.value=''; draw(); }; r.readAsText(t.files[0]); }
   });
-  function cleanPack(p){ var o={id:uid(),name:String(p.name||'مستورد').slice(0,60),at:Date.now(),rounds:[]}; p.rounds.forEach(function(r){ if(!TYPES[r.type]) return; var n=newRound(r.type); Object.keys(n.opts).forEach(function(k){ if(+r.opts[k]>0) n.opts[k]=+r.opts[k]; }); n.qs=(r.qs||[]).map(function(q){ var x=newQ(r.type); x.q=String(q.q||''); if(x.mode&&q.mode==='diff') x.mode='diff'; if(x.opts) x.opts=x.opts.map(function(_,i){return String((q.opts||[])[i]||'');}); if('ans' in x) x.ans=r.type==='money'?+q.ans:String(q.ans==null?'':q.ans); if('unit' in x) x.unit=String(q.unit||''); return x; }); o.rounds.push(n); }); return o; }
+  function cleanPack(p){ var o={id:uid(),name:String(p.name||'مستورد').slice(0,60),at:Date.now(),rounds:[]}; p.rounds.forEach(function(r){ if(!TYPES[r.type]) return; var n=newRound(r.type); Object.keys(n.opts).forEach(function(k){ if(+r.opts[k]>0) n.opts[k]=+r.opts[k]; }); if(n.opts.pct) n.opts.pct=Math.min(100,Math.max(1,Math.round(n.opts.pct))); n.qs=(r.qs||[]).map(function(q){ var x=newQ(r.type); x.q=String(q.q||''); if(x.mode&&q.mode==='diff') x.mode='diff'; if(x.opts) x.opts=x.opts.map(function(_,i){return String((q.opts||[])[i]||'');}); if('ans' in x) x.ans=r.type==='money'?+q.ans:String(q.ans==null?'':q.ans); if('unit' in x) x.unit=String(q.unit||''); return x; }); o.rounds.push(n); }); return o; }
   root.addEventListener('submit',function(e){ e.preventDefault(); var f=e.target.dataset.f; if(f==='addp'){ var i=document.getElementById('pname'); addNames(i.value); i.value=''; draw(); i.focus(); } if(f==='addg'){ var g=document.getElementById('gname'),n=g.value.trim().slice(0,18); if(n){ if(byName(n)) toast('فيه لاعب بهذا الاسم'); else { E.addPlayer(n); g.value=''; E.touch(); } } } });
   root.addEventListener('keydown',function(e){ if(e.key==='Enter'&&(e.target.dataset.p||e.target.nodeName==='TEXTAREA')){ e.preventDefault(); e.target.blur(); } if(e.key==='Escape'&&U.modal){ U.modal=null; draw(); } });
   draw();
