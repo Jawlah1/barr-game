@@ -51,7 +51,7 @@ function Engine(G,hooks){
     else if(G.T&&now()>=G.T.end){ G.T=null; onTime(); changed(); }
   };
   /* --- بداية --- */
-  E.start=function(){ startRound(0); changed(); };
+  E.start=function(){ if(!G.rounds.length) return; startRound(0); changed(); };
   function startRound(i){ G.ri=i; G.qi=-1; G.score=[0,0]; G.phase='intro'; G.S=null; G.T=G.A=null; sfx('intro'); }
   function pickFair(t,n,not){
     var c=shuffle(members(t).filter(function(x){return x!==not;})), key=round().type;
@@ -204,6 +204,14 @@ function Engine(G,hooks){
     changed();
   };
   E.move=function(pid){ var p=P(pid),t=p.t; p.t=1-t; if(G.teams[t].ld===pid){ var m=members(t); G.teams[t].ld=m[0]||null; } if(!G.teams[p.t].ld) G.teams[p.t].ld=pid; changed(); };
+  E.addPlayer=function(name){ var a=G.players.filter(function(p){return p.t===0&&!p.out;}).length,b=G.players.filter(function(p){return p.t===1&&!p.out;}).length,p={id:'p'+uid(),name:name,t:a<=b?0:1}; G.players.push(p); fixLeads(); return p; };
+  E.removePlayer=function(pid){ G.players=G.players.filter(function(p){return p.id!==pid;}); fixLeads(); changed(); };
+  E.shuffle=function(){ shuffle(G.players).forEach(function(p,i){ p.t=i%2; }); fixLeads(); changed(); };
+  function fixLeads(){ [0,1].forEach(function(t){ var m=members(t); if(m.indexOf(G.teams[t].ld)<0) G.teams[t].ld=m[0]||null; }); }
+  E.setPack=function(id,name,rounds){ if(G.phase!=='lobby') return; G.packId=id; G.packName=name; G.rounds=rounds; changed(); };
+  E.ready=function(){ return G.rounds.length>0&&members(0).length>=2&&members(1).length>=2; };
+  /* لعبة ثانية بنفس الغرفة ونفس اللاعبين */
+  E.again=function(){ G.phase='lobby'; G.ri=G.qi=-1; G.stars=[0,0]; G.score=[0,0]; G.S=G.T=G.A=null; G.paused=false; G.log=[]; G.used={}; G.packId=null; G.packName=''; G.rounds=[]; G.players=G.players.filter(function(p){return !p.out;}); fixLeads(); changed(); };
   E.touch=changed;
   /* --- وش يشوف كل جهاز --- */
   E.pub=function(){

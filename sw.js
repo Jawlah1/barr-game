@@ -1,5 +1,5 @@
 /* يحفظ اللعبة على الجهاز عشان تفتح بدون نت. غيّر الرقم مع كل نشر */
-var V='barr-1',FILES=['./','index.html','css/style.css','manifest.webmanifest','icon.svg','icon-512.png'].concat(['util','qr','firebase-config','net','engine','bank','views','scene','client','host','main'].map(function(f){return 'js/'+f+'.js';}));
+var V='barr-2',FILES=['./','index.html','css/style.css','manifest.webmanifest','icon.svg','icon-512.png'].concat(['util','qr','firebase-config','art','net','engine','bank','views','scene','client','host','home','main'].map(function(f){return 'js/'+f+'.js';}));
 self.addEventListener('install',function(e){ e.waitUntil(caches.open(V).then(function(c){return c.addAll(FILES);}).then(function(){return self.skipWaiting();})); });
 self.addEventListener('activate',function(e){ e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(x){return x!==V;}).map(function(x){return caches.delete(x);}));}).then(function(){return self.clients.claim();})); });
 self.addEventListener('fetch',function(e){

@@ -12,6 +12,13 @@ function normWord(s){
   s=latinDigits(s).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^\u0621-\u064Aa-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
   return s.split(' ').map(function(w){ return w.length>4&&w.slice(0,2)==='ال'?w.slice(2):w; }).join(' ');
 }
+/* رابط لنفس اللعبة، مع الحفاظ على خيارات التجربة */
+function appUrl(o){ var q=new URLSearchParams(location.search),p=new URLSearchParams(); Object.keys(o||{}).forEach(function(k){ p.set(k,o[k]); }); ['local','cloud','u','sw'].forEach(function(k){ if(q.has(k)&&!p.has(k)) p.set(k,q.get(k)); }); var s=p.toString(); return location.origin+location.pathname+(s?'?'+s:''); }
+function copyText(t){
+  function old(){ var a=document.createElement('textarea'); a.value=t; a.style.cssText='position:fixed;opacity:0'; document.body.appendChild(a); a.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} a.remove(); toast(ok?'انتسخ الرابط':'ما قدرنا ننسخ. انسخ الرابط بيدك'); }
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){ toast('انتسخ الرابط'); },old); else old();
+}
+function shareUrl(t,url){ if(navigator.share) navigator.share({title:t,url:url}).catch(function(e){ if(e&&e.name!=='AbortError') copyText(url); }); else copyText(url); }
 /* ===== تخزين على نفس الجهاز ===== */
 var Store={
   get:function(k,d){ try{ var v=localStorage.getItem('barr.'+k); return v==null?d:JSON.parse(v); }catch(e){ return d; } },
