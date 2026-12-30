@@ -67,7 +67,7 @@ function Engine(G,hooks){
     G.S=S; G.T=null;
     if(S.type==='tele'||S.type==='who'){ S.a={}; S.r[0].concat(S.r[1]).forEach(function(p){ S.a[p]={v:'',lock:false,re:0}; }); }
     if(S.type==='money'){ S.tot=COINS; S.d=[0,1].map(function(t){ return {by:lead(t),d:emptyDist(),lock:false,m:{}}; }); }
-    if(S.type==='num'){ var n=Math.max(1,Math.min(r.opts.n||2,S.r[0].length,S.r[1].length)); S.n=n; S.turn=0; S.ord=[pickFair(0,n),pickFair(1,n)]; if(old&&old.n===n&&old.ord.every(function(o,t){return o.every(function(p){return S.r[t].indexOf(p)>=0;});})) S.ord=old.ord; S.v=[[],[]]; S.fx={}; S.over=false; newTurn(); }
+    if(S.type==='num'){ var n=Math.max(1,Math.min(r.opts.n||2,S.r[0].length,S.r[1].length)); S.n=n; S.turn=0; S.ord=old&&old.n===n&&old.ord.every(function(o,t){return o.every(function(p){return S.r[t].indexOf(p)>=0;});})?old.ord:[pickFair(0,n),pickFair(1,n)]; S.v=[[],[]]; S.fx={}; S.over=false; newTurn(); }
     if(S.type==='azh'){
       var t=G.qi%2; S.teams=[t]; S.tot=4; S.star=old&&S.r[t].indexOf(old.star)>=0?old.star:pickFair(t,1)[0]; S.pick={v:-1,lock:false}; S.sub='pick';
       var by=lead(t); if(by===S.star) by=shuffle(members(t).filter(function(x){return x!==S.star;}))[0];
