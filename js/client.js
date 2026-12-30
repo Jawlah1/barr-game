@@ -15,7 +15,7 @@ function ClientApp(root,code,isScreen){
     patch(root,'<div class="app '+(isScreen?'screen':'phone')+(me&&me.scr==='all'?' big':'')+'">'+bar+h+(menu?menuH():'')+'</div>'); after(root);
   }
   /* انقطاع أقل من ثانيتين ونص ما نعرضه: يرجع لحاله */
-  var since={};
+  var since={},pkT=0;
   function late(k){ return !!since[k]&&Date.now()-since[k]>2400; }
   function mark(k,ok){ if(ok) since[k]=0; else if(!since[k]){ since[k]=Date.now(); setTimeout(draw,2500); } }
   function wrap(x){ return '<main class="center gate">'+x+'</main>'; }
@@ -53,6 +53,7 @@ function ClientApp(root,code,isScreen){
     if(a==='reload') return location.reload();
     if(a==='iam'){ doJoin({pid:val}); return draw(); } if(a==='scr'){ doJoin({scr:val}); return; }
     if(a==='menu'){ menu=!menu; return draw(); }
+    if(a==='peek'&&D){ var pd=D; pd.pk=!pd.pk; clearTimeout(pkT); if(pd.pk) pkT=setTimeout(function(){ pd.pk=false; draw(); },4000); return draw(); }   /* جواب التخاطر مخفي بعد التأكيد، ويطلع 4 ثواني */
     if(a==='full'){ var r=document.documentElement; (r.requestFullscreen||r.webkitRequestFullscreen||function(){}).call(r); return; }
     if(a==='leave'){ menu=false; doJoin({leave:1}); return draw(); }
     if(a.slice(0,2)==='p-'&&D&&playAct(a,val,v,me,D,team)){ send(true); draw(); }

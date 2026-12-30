@@ -102,7 +102,7 @@ function player(v,me,D,team){
   var s=v.s,q=s&&s.q,r=me.role; if(!r||!q) return '';
   var can=v.phase==='play'||(r==='tele'&&v.phase==='judge'&&me.re&&!me.lock);
   if(!can||v.phase==='count') return '';
-  if(me.lock||D.lock){ if(r!=='mark') return '<div class="act sent"><b class="ck">✓</b><h2>'+(me.lock?'وصل جوابك':'يرسل جوابك…')+'</h2>'+(r==='tele'?'<p class="mine">'+esc(D.v||me.v)+'</p>':'')+'<p>'+(me.x?'المقدم ألغى هذا الجواب':r==='pick'?'لا تلمّح لفريقك!':'انتظر الباقين')+'</p></div>'; }
+  if(me.lock||D.lock){ if(r!=='mark') return '<div class="act sent"><b class="ck">✓</b><h2>'+(me.lock?'وصل جوابك':'يرسل جوابك…')+'</h2>'+(r==='tele'?'<button class="btn ghost" data-a="peek" aria-expanded="'+!!D.pk+'">'+(D.pk?'<span class="mine">'+esc(D.v||me.v)+'</span>':'شوف جوابك')+'</button>':'')+'<p>'+(me.x?'المقدم ألغى هذا الجواب':r==='pick'?'لا تلمّح لفريقك!':'انتظر الباقين')+'</p></div>'; }
   if(me.x) return '<div class="act sent"><h2>المقدم ألغى جوابك</h2></div>';
   var back=me.re?'<p class="note backn">المقدم رجّع لك السؤال، تقدر تغيّر جوابك</p>':'';
   var go=function(ok,t){ return '<button class="btn main wide" data-a="p-lock"'+(ok?'':' disabled')+'>'+t+'</button>'; }, dis=v.paused?' disabled':'';
